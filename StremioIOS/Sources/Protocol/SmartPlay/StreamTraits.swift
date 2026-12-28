@@ -59,12 +59,13 @@ struct StreamTraits: Hashable {
 
     var badge: String {
         var parts: [String] = []
-        if let label = StreamTraitParser.resolutionLabel(resolution) {
+        let label = StreamTraitParser.resolutionLabel(resolution)
+        if isDolbyVision {
+            parts.append(label.map { "\($0) DV" } ?? "DV")
+        } else if let label {
             parts.append(label)
         }
-        if isDolbyVision {
-            parts.append("DV")
-        } else if isHDR {
+        if !isDolbyVision, isHDR {
             parts.append("HDR")
         }
         if let cachedTag {

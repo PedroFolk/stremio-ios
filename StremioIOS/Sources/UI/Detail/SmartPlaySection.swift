@@ -50,7 +50,7 @@ struct SmartPlaySection: View {
                         Button(action: onSwitch) {
                             Text("Switch (\(result.ranked.count))")
                         }
-                        .buttonStyle(GlassButtonStyle(horizontalPadding: 14, verticalPadding: 8))
+                        .buttonStyle(GlassPillButtonStyle(horizontalPadding: 14, verticalPadding: 8))
                         .accessibilityIdentifier("detail.switchSource")
                     }
                 }
@@ -77,7 +77,7 @@ struct NoSafeSourceView: View {
                 .foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Try again", action: onRetry)
-                .buttonStyle(GlassButtonStyle(horizontalPadding: 14, verticalPadding: 8))
+                .buttonStyle(GlassPillButtonStyle(horizontalPadding: 14, verticalPadding: 8))
                 .accessibilityIdentifier("detail.retry")
         }
         .padding(16)

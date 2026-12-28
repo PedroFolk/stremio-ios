@@ -127,7 +127,7 @@ struct TitleDetailView: View {
                     Text("Back")
                 }
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.glassPill)
             .accessibilityIdentifier("detail.back")
 
             Spacer()
@@ -141,7 +141,7 @@ struct TitleDetailView: View {
                     Text("Library")
                 }
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.glassPill)
             .accessibilityLabel(saved ? "In Library" : "Add to Library")
             .accessibilityIdentifier("detail.library")
         }

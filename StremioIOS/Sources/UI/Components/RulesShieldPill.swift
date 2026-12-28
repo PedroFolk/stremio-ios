@@ -17,7 +17,7 @@ struct RulesShieldPill: View {
                     .foregroundStyle(.white)
             }
         }
-        .buttonStyle(GlassButtonStyle(horizontalPadding: 14, verticalPadding: 9))
+        .buttonStyle(GlassPillButtonStyle(horizontalPadding: 14, verticalPadding: 9))
         .accessibilityLabel(isSafe ? "Rules and privacy, protected" : "Rules and privacy, reduced protection")
         .accessibilityIdentifier("rules.button")
     }

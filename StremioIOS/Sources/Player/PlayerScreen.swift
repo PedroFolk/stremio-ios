@@ -90,7 +90,7 @@ struct PlayerErrorView: View {
                             Button("Open in \(external.displayName)") {
                                 openURL(link)
                             }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.glassPill)
                             .accessibilityIdentifier("player.external.\(external.rawValue)")
                         }
                     }

@@ -7,7 +7,9 @@ struct LiquidGlassModifier<GlassShape: Shape>: ViewModifier {
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: shape)
+            // Non-interactive on purpose: this modifier is used inside ButtonStyle labels,
+            // and the Button (with its own press feedback) must keep receiving the taps.
+            content.glassEffect(.regular, in: shape)
         } else {
             fallback(content)
         }
@@ -68,7 +70,7 @@ extension View {
     }
 }
 
-struct GlassButtonStyle: ButtonStyle {
+struct GlassPillButtonStyle: ButtonStyle {
     var horizontalPadding: CGFloat = 16
     var verticalPadding: CGFloat = 10
 
@@ -120,8 +122,8 @@ struct PrimaryCTAButtonStyle: ButtonStyle {
     }
 }
 
-extension ButtonStyle where Self == GlassButtonStyle {
-    static var glass: GlassButtonStyle { GlassButtonStyle() }
+extension ButtonStyle where Self == GlassPillButtonStyle {
+    static var glassPill: GlassPillButtonStyle { GlassPillButtonStyle() }
 }
 
 extension ButtonStyle where Self == GlassCircleButtonStyle {

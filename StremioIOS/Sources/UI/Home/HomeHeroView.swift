@@ -47,7 +47,7 @@ struct HomeHeroView: View {
                         Button(action: onDetails) {
                             Label("Details", systemImage: "info.circle")
                         }
-                        .buttonStyle(GlassButtonStyle(horizontalPadding: 18, verticalPadding: 14))
+                        .buttonStyle(GlassPillButtonStyle(horizontalPadding: 18, verticalPadding: 14))
                         .accessibilityIdentifier("home.details")
                     }
                     .padding(.top, 6)

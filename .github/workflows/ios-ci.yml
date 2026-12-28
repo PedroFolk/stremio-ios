@@ -1,6 +1,12 @@
 name: iOS CI
 
-on: [push, pull_request]
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
