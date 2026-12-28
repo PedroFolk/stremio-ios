@@ -42,7 +42,7 @@ jobs:
 
       - name: Test TorrentEngine
         working-directory: TorrentEngine
-        run: go test -tags nosqlite,nowebtorrent -v ./...
+        run: go test -tags nosqlite,nowebtorrent,purego_utp -v ./...
 
       - name: Cache TorrentEngine.xcframework
         id: torrent-engine-cache

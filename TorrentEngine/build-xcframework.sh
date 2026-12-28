@@ -22,7 +22,7 @@ cd "${SCRIPT_DIR}"
 gomobile bind \
 	-target=ios \
 	-iosversion=18.0 \
-	-tags nosqlite,nowebtorrent \
+	-tags nosqlite,nowebtorrent,purego_utp \
 	-trimpath \
 	-ldflags='-s -w' \
 	-o "${ROOT}/Frameworks/TorrentEngine.xcframework" \

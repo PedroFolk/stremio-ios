@@ -331,7 +331,7 @@ final class TorrentBridgeTests: XCTestCase {
     // MARK: - Mock service
 
     func testMockServiceRecordsRequestsAndStops() async throws {
-        let mock = MockTorrentStreamService()
+        let mock = RecordingTorrentStreamService()
         let servicing: TorrentStreamServicing = mock
         let request = try TorrentStreamRequest.make(
             stream: StreamSource(infoHash: hash, fileIdx: 0, sources: ["tracker:udp://t.example:80"]),
@@ -357,7 +357,7 @@ final class TorrentBridgeTests: XCTestCase {
     }
 }
 
-final class MockTorrentStreamService: TorrentStreamServicing {
+final class RecordingTorrentStreamService: TorrentStreamServicing {
     var requests: [TorrentStreamRequest] = []
     var stopCount = 0
     var failure: Error?
