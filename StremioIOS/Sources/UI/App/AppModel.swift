@@ -30,6 +30,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var searchResults: [CatalogItem] = []
     @Published private(set) var isSearching = false
 
+    @Published var exploreFilter = ExploreFilter()
+
     private var searchTask: Task<Void, Never>?
     private var cachedClient: (privacy: PrivacySettings, client: StremioAddonClient)?
     private var cancellables = Set<AnyCancellable>()
