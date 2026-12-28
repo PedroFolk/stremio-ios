@@ -221,7 +221,7 @@ final class AddonClientTests: XCTestCase {
         XCTAssertFalse(StubURLProtocol.requestedURLs.contains { $0.contains("imdbRating") })
     }
 
-    func testSearchOnlyQueriesSearchCapableAddons() async throws {
+    func testSearchQueriesSearchCatalogsAndFetchesStaticCatalogs() async throws {
         let cinemeta = AddonConfig(manifestURL: cinemetaURL, manifest: try cinemetaManifest)
         let noSearch = AddonConfig(
             manifestURL: streamsURL,
@@ -235,7 +235,9 @@ final class AddonClientTests: XCTestCase {
         """)
         let items = await client.search("  sever&ance ", addons: [noSearch, cinemeta])
         XCTAssertEqual(items.map(\.id), ["tt9", "tt11280740"])
-        XCTAssertFalse(StubURLProtocol.requestedURLs.contains { $0.hasPrefix("https://streams.test/token/catalog") })
+        XCTAssertFalse(StubURLProtocol.requestedURLs.contains { $0.hasPrefix("https://streams.test/token/catalog/movie/top/search") })
+        XCTAssertTrue(StubURLProtocol.requestedURLs.contains("https://streams.test/token/catalog/movie/top.json"))
+        XCTAssertFalse(StubURLProtocol.requestedURLs.contains { $0.contains("imdbRating") })
 
         let empty = await client.search("   ", addons: [cinemeta])
         XCTAssertTrue(empty.isEmpty)

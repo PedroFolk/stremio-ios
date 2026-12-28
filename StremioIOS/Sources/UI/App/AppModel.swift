@@ -272,13 +272,12 @@ final class AppModel: ObservableObject {
     }
 
     private func search(_ query: String) async -> [CatalogItem] {
-        if usesSampleContent {
-            let local = SampleCatalog.search(query)
-            if isUITesting || !local.isEmpty {
-                return local
-            }
+        if isUITesting {
+            return SampleCatalog.search(query)
         }
-        return await client.search(query, addons: settings.enabledAddons)
+        let live = await client.search(query, addons: settings.enabledAddons)
+        guard isUsingSampleCatalog else { return live }
+        return StremioAddonClient.dedupedItems([live, SampleCatalog.search(query)])
     }
 
     private func seedDefaultAddonIfNeeded(defaults: UserDefaults) {
