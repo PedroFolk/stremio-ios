@@ -51,10 +51,11 @@ final class OrientationLock {
     static func requestedOrientations(for mode: Mode, defaultMask: UIInterfaceOrientationMask) -> UIInterfaceOrientationMask {
         switch mode {
         case .landscape: return .landscape
-        // Restore to the full supported mask rather than forcing portrait, so iPad (and
-        // iPhone held in landscape) isn't yanked to portrait after playback. The
-        // supported-orientations mask then governs further rotation.
-        case .free: return defaultMask
+        case .free:
+            // iPad stays free; iPhone returns to portrait after playback.
+            if defaultMask == .all { return .all }
+            if defaultMask.contains(.portrait) { return .portrait }
+            return defaultMask
         }
     }
 
