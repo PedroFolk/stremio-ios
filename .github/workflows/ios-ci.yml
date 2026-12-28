@@ -21,6 +21,56 @@ jobs:
           xcodebuild -version
           xcrun simctl list devices available
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: TorrentEngine/go.mod
+          cache-dependency-path: TorrentEngine/go.sum
+
+      - name: Configure GOBIN
+        run: |
+          GOBIN="$HOME/go/bin"
+          mkdir -p "$GOBIN"
+          echo "GOBIN=$GOBIN" >> "$GITHUB_ENV"
+          echo "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Cache gomobile binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/go/bin
+          key: gomobile-${{ runner.os }}-${{ hashFiles('TorrentEngine/go.sum') }}
+
+      - name: Test TorrentEngine
+        working-directory: TorrentEngine
+        run: go test -tags nosqlite,nowebtorrent -v ./...
+
+      - name: Cache TorrentEngine.xcframework
+        id: torrent-engine-cache
+        uses: actions/cache@v4
+        with:
+          path: Frameworks/TorrentEngine.xcframework
+          key: torrent-engine-xcframework-${{ runner.os }}-${{ hashFiles('TorrentEngine/**') }}
+
+      - name: Build TorrentEngine.xcframework
+        if: steps.torrent-engine-cache.outputs.cache-hit != 'true'
+        run: bash TorrentEngine/build-xcframework.sh
+
+      - name: Cache MobileVLCKit.xcframework
+        id: vlc-cache
+        uses: actions/cache@v4
+        with:
+          path: Frameworks/MobileVLCKit.xcframework
+          key: mobilevlckit-3.7.5-a213fd11-6de05adc-${{ hashFiles('scripts/fetch-mobilevlckit.sh') }}
+
+      - name: Fetch MobileVLCKit.xcframework
+        if: steps.vlc-cache.outputs.cache-hit != 'true'
+        run: bash scripts/fetch-mobilevlckit.sh
+
+      - name: Verify binary frameworks
+        run: |
+          test -f Frameworks/TorrentEngine.xcframework/Info.plist
+          test -f Frameworks/MobileVLCKit.xcframework/Info.plist
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
