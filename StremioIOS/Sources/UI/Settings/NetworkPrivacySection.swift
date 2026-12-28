@@ -2,6 +2,15 @@ import SwiftUI
 
 struct NetworkPrivacySection: View {
     @Binding var privacy: PrivacySettings
+    /// Currently stored SOCKS5 credentials (from the keychain via SettingsStore).
+    var credentials: ProxyCredentials? = nil
+    /// Persists SOCKS5 credentials. When nil, the username/password fields are hidden.
+    var onCredentialsChange: ((ProxyCredentials?) throws -> Void)? = nil
+
+    @State var proxyUsername = ""
+    @State var proxyPassword = ""
+    @State var didLoadCredentials = false
+    @State var credentialsError: String?
 
     private var portText: Binding<String> {
         Binding(
@@ -71,10 +80,73 @@ struct NetworkPrivacySection: View {
             }
             .disabled(!privacy.proxyEnabled)
             .opacity(privacy.proxyEnabled ? 1 : 0.5)
+            if privacy.proxyEnabled, onCredentialsChange != nil {
+                proxyCredentialFields
+            }
         } header: {
             Text("Network Privacy")
         } footer: {
             Text("Video playback always requires HTTPS on iOS; turning off HTTPS-Only only relaxes add-on filtering.")
+        }
+    }
+
+    @ViewBuilder
+    private var proxyCredentialFields: some View {
+        HStack {
+            Text("Username")
+                .foregroundStyle(.white)
+            Spacer(minLength: 12)
+            TextField("Optional", text: $proxyUsername)
+                .multilineTextAlignment(.trailing)
+                .textContentType(.username)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .foregroundStyle(Theme.secondaryText)
+                .submitLabel(.done)
+                .onSubmit(persistCredentials)
+                .accessibilityIdentifier("settings.proxyUsername")
+        }
+        HStack {
+            Text("Password")
+                .foregroundStyle(.white)
+            Spacer(minLength: 12)
+            SecureField("Optional", text: $proxyPassword)
+                .multilineTextAlignment(.trailing)
+                .textContentType(.password)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .foregroundStyle(Theme.secondaryText)
+                .submitLabel(.done)
+                .onSubmit(persistCredentials)
+                .accessibilityIdentifier("settings.proxyPassword")
+        }
+        .onAppear(perform: loadCredentialsIfNeeded)
+        .onChange(of: proxyUsername) { _, _ in persistCredentials() }
+        .onChange(of: proxyPassword) { _, _ in persistCredentials() }
+        if let credentialsError {
+            Text(credentialsError)
+                .font(.footnote)
+                .foregroundStyle(Theme.warning)
+                .accessibilityIdentifier("settings.proxyCredentialsError")
+        }
+    }
+
+    private func loadCredentialsIfNeeded() {
+        guard !didLoadCredentials else { return }
+        didLoadCredentials = true
+        proxyUsername = credentials?.username ?? ""
+        proxyPassword = credentials?.password ?? ""
+    }
+
+    private func persistCredentials() {
+        guard didLoadCredentials, let onCredentialsChange else { return }
+        let updated = ProxyCredentials(username: proxyUsername, password: proxyPassword)
+        guard updated != (credentials ?? ProxyCredentials(username: "", password: "")) else { return }
+        do {
+            try onCredentialsChange(updated.isEmpty ? nil : updated)
+            credentialsError = nil
+        } catch {
+            credentialsError = "Couldn't save proxy credentials to the keychain."
         }
     }
 

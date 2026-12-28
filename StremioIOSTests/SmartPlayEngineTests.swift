@@ -48,7 +48,11 @@ final class SmartPlayEngineTests: XCTestCase {
         XCTAssertEqual(blocked.ranked.map(\.stream), [direct])
 
         let allowed = SmartPlayEngine.rank(input, rules: rules(.maxQuality), privacy: PrivacySettings(enforceHTTPS: true, blockP2P: false))
-        XCTAssertEqual(allowed.ranked.map(\.stream), [hybrid, direct])
+        XCTAssertEqual(allowed.ranked.map(\.stream), [hybrid, torrentOnly, direct])
+        XCTAssertFalse(allowed.ranked.map(\.stream).contains(magnet))
+
+        let relaxed = SmartPlayEngine.rank(input, rules: rules(.maxQuality), privacy: PrivacySettings(enforceHTTPS: false, blockP2P: false))
+        XCTAssertEqual(relaxed.ranked.map(\.stream), [hybrid, torrentOnly, direct])
     }
 
     func testHTTPSOnlyFilter() {
