@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PlayerScreen: View {
     @StateObject var controller: PlaybackController
+    @State var showsFallbackClose = false
 
     @Environment(\.dismiss) var dismiss
     @Environment(\.scenePhase) var scenePhase
@@ -10,6 +11,13 @@ struct PlayerScreen: View {
         _controller = StateObject(
             wrappedValue: PlaybackController(request: request, store: store, rules: rules, privacy: privacy)
         )
+    }
+
+    private var isShowingPlayback: Bool {
+        if case .failed = controller.state {
+            return false
+        }
+        return true
     }
 
     var body: some View {
@@ -21,8 +29,12 @@ struct PlayerScreen: View {
                     dismiss()
                 }
             case .idle, .loading, .playing:
-                PlayerView(player: controller.player)
-                    .ignoresSafeArea()
+                PlayerView(player: controller.player) {
+                    dismiss()
+                } onPresentationFailed: {
+                    showsFallbackClose = true
+                }
+                .ignoresSafeArea()
                 if controller.state != .playing {
                     ProgressView()
                         .tint(.white)
@@ -31,26 +43,30 @@ struct PlayerScreen: View {
                 }
             }
         }
-        .overlay(alignment: .topLeading) {
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
+        .overlay(alignment: .topTrailing) {
+            if showsFallbackClose, isShowingPlayback {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.glassCircle)
+                .accessibilityLabel("Close player")
+                .accessibilityIdentifier("player.fallbackClose")
+                .padding(16)
             }
-            .buttonStyle(.glassCircle)
-            .accessibilityLabel("Close player")
-            .accessibilityIdentifier("player.close")
-            .padding(16)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.view")
         .preferredColorScheme(.dark)
         .statusBarHidden()
         .onAppear {
+            OrientationLock.shared.lockLandscape()
             controller.start()
         }
         .onDisappear {
             controller.stop()
+            OrientationLock.shared.restore()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {

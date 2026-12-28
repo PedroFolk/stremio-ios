@@ -44,7 +44,10 @@ struct RootView: View {
                 LockScreenView(isAuthenticating: lock.isAuthenticating, onUnlock: lock.unlock)
             }
         }
-        .fullScreenCover(item: $model.playerRequest, onDismiss: model.refreshProgress) { request in
+        .fullScreenCover(item: $model.playerRequest, onDismiss: {
+            OrientationLock.shared.restore()
+            model.refreshProgress()
+        }) { request in
             PlayerHost(request: request)
                 .environmentObject(model)
         }
