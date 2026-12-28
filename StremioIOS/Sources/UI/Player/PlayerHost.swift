@@ -14,6 +14,7 @@ struct PlayerHost: View {
                 store: model.continueWatching,
                 rules: model.settings.smartPlayRules,
                 privacy: model.settings.privacySettings,
+                credentials: model.settings.proxyCredentials,
                 subtitles: model.settings.defaultSubtitles
             )
         }

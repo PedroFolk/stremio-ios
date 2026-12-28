@@ -40,8 +40,12 @@ struct RulesSettingsView: View {
             }
             .listRowBackground(Theme.surface)
 
-            NetworkPrivacySection(privacy: $settings.privacySettings)
-                .listRowBackground(Theme.surface)
+            NetworkPrivacySection(
+                privacy: $settings.privacySettings,
+                credentials: settings.proxyCredentials,
+                onCredentialsChange: { try settings.setProxyCredentials($0) }
+            )
+            .listRowBackground(Theme.surface)
 
             StremioAccountSection(account: model.account)
                 .listRowBackground(Theme.surface)

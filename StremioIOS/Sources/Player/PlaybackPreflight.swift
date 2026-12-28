@@ -19,3 +19,12 @@ enum PlaybackPreflight {
         return PlaybackSource(url: url, headers: headers)
     }
 }
+
+extension PlaybackPreflight {
+    /// Validates the loopback URL returned by the torrent engine before it is played.
+    /// Torrent streams carry no add-on request headers.
+    static func torrentSource(for url: URL, privacy: PrivacySettings) throws -> PlaybackSource {
+        try PrivacyURLValidator(settings: privacy).validate(url)
+        return PlaybackSource(url: url, headers: [:])
+    }
+}

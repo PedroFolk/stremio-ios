@@ -6,19 +6,35 @@ import Foundation
 final class PlaybackController: ObservableObject {
     enum State: Equatable {
         case idle
+        /// Torrent only: waiting for the local engine to fetch metadata from peers.
+        case connecting
         case loading
         case playing
         case failed(message: String, externalURL: URL?)
     }
 
+    static let connectingMessage = "Connecting to peers..."
+    static let vlcFailureMessage = "This stream couldn't be opened. Try another source."
+
     @Published private(set) var state: State = .idle
+    /// Engine for the current stream. Known up front for direct URLs; for torrents it is
+    /// decided once the engine returns the local URL (nil while connecting).
+    @Published private(set) var engine: PlayerEngine?
+    @Published private(set) var vlcSession: VLCPlaybackSession?
 
     let player = AVPlayer()
     let request: PlayerRequest
+    let isTorrent: Bool
+
+    /// The in-flight torrent start, exposed for tests.
+    private(set) var startTask: Task<Void, Never>?
 
     private let store: ContinueWatchingStore
     private let rules: SmartPlayRules
     private let privacy: PrivacySettings
+    private let credentials: ProxyCredentials?
+    private let torrentService: TorrentStreamServicing
+    private let torrentLease: TorrentEngineLease
     private let subtitlePreference: SubtitlePreference?
     private var source: PlaybackSource?
     private var timeObserver: Any?
@@ -27,24 +43,39 @@ final class PlaybackController: ObservableObject {
     private var pendingResume: Double?
     private var didPrepareItem = false
     private var isStopped = false
+    private var lastVLCProgressSave: Date?
 
     init(
         request: PlayerRequest,
         store: ContinueWatchingStore,
         rules: SmartPlayRules,
         privacy: PrivacySettings,
+        credentials: ProxyCredentials? = nil,
+        torrentService: TorrentStreamServicing = TorrentStreamService.shared,
         subtitles: SubtitlePreference? = nil
     ) {
         self.request = request
         self.store = store
         self.rules = rules
         self.privacy = privacy
+        self.credentials = credentials
+        self.torrentService = torrentService
+        self.torrentLease = TorrentEngineLease(service: torrentService)
         self.subtitlePreference = subtitles
+        let isTorrent = request.stream.needsTorrentEngine
+        self.isTorrent = isTorrent
+        if !isTorrent {
+            engine = PlayerEngineSelector.engine(for: request.stream, resolvedURL: request.stream.playbackURL, isTorrent: false)
+        }
     }
 
     func start() {
         guard state == .idle else { return }
         isStopped = false
+        if isTorrent {
+            startTorrent()
+            return
+        }
         let source: PlaybackSource
         do {
             source = try PlaybackPreflight.source(for: request.stream, privacy: privacy)
@@ -52,24 +83,17 @@ final class PlaybackController: ObservableObject {
             state = .failed(message: PlaybackErrorMessage.message(for: error), externalURL: nil)
             return
         }
-        self.source = source
-        state = .loading
-        configureAudioSession()
-
-        let existing = store.progress(for: request.metaId)
-        pendingResume = ResumePolicy.resumePosition(for: existing, videoId: request.videoId)
-
-        let asset = AVURLAsset(url: source.url, options: source.assetOptions)
-        let item = AVPlayerItem(asset: asset)
-        observe(item)
-        player.replaceCurrentItem(with: item)
-        addTimeObserver()
+        begin(with: source)
     }
 
     func stop() {
         guard !isStopped else { return }
         saveProgress()
         isStopped = true
+        startTask?.cancel()
+        startTask = nil
+        torrentLease.end()
+        vlcSession?.close()
         player.pause()
         if let timeObserver {
             player.removeTimeObserver(timeObserver)
@@ -86,11 +110,151 @@ final class PlaybackController: ObservableObject {
     }
 
     func saveProgress() {
-        guard !isStopped, let item = player.currentItem, didPrepareItem else { return }
-        let position = player.currentTime().seconds
-        let duration = item.duration.seconds
+        guard !isStopped, didPrepareItem else { return }
+        switch engine {
+        case .vlcKit?:
+            guard let session = vlcSession, !session.isClosed else { return }
+            save(position: session.positionSeconds, duration: session.durationSeconds)
+        case .avPlayer?, nil:
+            guard let item = player.currentItem else { return }
+            save(position: player.currentTime().seconds, duration: item.duration.seconds)
+        }
+    }
+
+    private func save(position: Double, duration: Double) {
         guard let progress = request.watchProgress(positionSeconds: position, durationSeconds: duration) else { return }
         store.upsert(progress)
+    }
+
+    // MARK: - Torrent
+
+    private func startTorrent() {
+        let torrentRequest: TorrentStreamRequest
+        do {
+            torrentRequest = try TorrentStreamRequest.make(stream: request.stream, privacy: privacy, credentials: credentials)
+        } catch {
+            state = .failed(message: PlaybackErrorMessage.message(for: error), externalURL: nil)
+            return
+        }
+        state = .connecting
+        torrentLease.begin()
+        let service = torrentService
+        startTask = Task { [weak self] in
+            do {
+                let url = try await service.start(torrentRequest)
+                guard let self else {
+                    // The controller went away while connecting; don't leave the engine running.
+                    service.stop()
+                    return
+                }
+                self.torrentDidResolve(url)
+            } catch {
+                self?.torrentDidFail(error)
+            }
+        }
+    }
+
+    private func torrentDidResolve(_ url: URL) {
+        startTask = nil
+        guard !isStopped, !Task.isCancelled else {
+            // The user closed while start was pending and the engine still produced a stream.
+            torrentService.stop()
+            return
+        }
+        let source: PlaybackSource
+        do {
+            source = try PlaybackPreflight.torrentSource(for: url, privacy: privacy)
+        } catch {
+            torrentLease.end()
+            state = .failed(message: PlaybackErrorMessage.message(for: error), externalURL: nil)
+            return
+        }
+        begin(with: source)
+    }
+
+    private func torrentDidFail(_ error: Error) {
+        startTask = nil
+        // After stop() the engine is already stopped and the failure is just the cancellation.
+        guard !isStopped else { return }
+        torrentLease.end()
+        state = .failed(message: PlaybackErrorMessage.message(for: error), externalURL: nil)
+    }
+
+    // MARK: - Playback
+
+    private func begin(with source: PlaybackSource) {
+        self.source = source
+        state = .loading
+        configureAudioSession()
+
+        let existing = store.progress(for: request.metaId)
+        pendingResume = ResumePolicy.resumePosition(for: existing, videoId: request.videoId)
+
+        let selected = PlayerEngineSelector.engine(for: request.stream, resolvedURL: source.url, isTorrent: isTorrent)
+        engine = selected
+        switch selected {
+        case .avPlayer:
+            startAVPlayer(with: source)
+        case .vlcKit:
+            startVLC(with: source)
+        }
+    }
+
+    private func startAVPlayer(with source: PlaybackSource) {
+        let asset = AVURLAsset(url: source.url, options: source.assetOptions)
+        let item = AVPlayerItem(asset: asset)
+        observe(item)
+        player.replaceCurrentItem(with: item)
+        addTimeObserver()
+    }
+
+    private func startVLC(with source: PlaybackSource) {
+        let session = VLCPlaybackSession(url: source.url, headers: source.headers, startAt: pendingResume)
+        pendingResume = nil
+        session.onEvent = { [weak self] event in
+            self?.handleVLC(event)
+        }
+        session.onTimeChanged = { [weak self] in
+            self?.vlcTimeChanged()
+        }
+        vlcSession = session
+        // Playback begins as soon as the video surface attaches its drawable.
+        session.play()
+    }
+
+    private func handleVLC(_ event: VLCPlaybackSession.Event) {
+        guard !isStopped else { return }
+        switch event {
+        case .ready:
+            guard state == .loading else { return }
+            didPrepareItem = true
+            state = .playing
+        case .failed:
+            failVLC()
+        case .ended:
+            if let session = vlcSession, didPrepareItem {
+                save(position: session.durationSeconds, duration: session.durationSeconds)
+            }
+        }
+    }
+
+    private func vlcTimeChanged() {
+        guard !isStopped, state == .playing else { return }
+        let now = Date()
+        if let last = lastVLCProgressSave, now.timeIntervalSince(last) < ResumePolicy.progressSaveInterval {
+            return
+        }
+        lastVLCProgressSave = now
+        saveProgress()
+    }
+
+    private func failVLC() {
+        guard !isStopped else { return }
+        if case .failed = state { return }
+        saveProgress()
+        vlcSession?.close()
+        torrentLease.end()
+        state = .failed(message: PlaybackController.vlcFailureMessage, externalURL: isTorrent ? nil : source?.url)
     }
 
     private func configureAudioSession() {
@@ -160,7 +324,10 @@ final class PlaybackController: ObservableObject {
         player.pause()
         let message = PlaybackErrorMessage.message(for: error)
         var externalURL: URL?
-        if PlaybackErrorMessage.isFormatProblem(error) || ExternalPlayer.isLikelyUnsupportedByAVPlayer(request.stream) {
+        if isTorrent {
+            // The loopback URL dies with the engine; external players can't use it.
+            torrentLease.end()
+        } else if PlaybackErrorMessage.isFormatProblem(error) || ExternalPlayer.isLikelyUnsupportedByAVPlayer(request.stream) {
             externalURL = source?.url
         }
         state = .failed(message: message, externalURL: externalURL)
@@ -192,6 +359,33 @@ final class PlaybackController: ObservableObject {
             item.select(subtitles[index], in: legibleGroup)
         } else if legibleGroup.allowsEmptySelection {
             item.select(nil, in: legibleGroup)
+        }
+    }
+}
+
+/// Tracks whether this player started the torrent engine, so it is stopped exactly once
+/// on close/error, and also when the controller is deallocated without an explicit stop.
+final class TorrentEngineLease {
+    private let service: TorrentStreamServicing
+    private(set) var isActive = false
+
+    init(service: TorrentStreamServicing) {
+        self.service = service
+    }
+
+    func begin() {
+        isActive = true
+    }
+
+    func end() {
+        guard isActive else { return }
+        isActive = false
+        service.stop()
+    }
+
+    deinit {
+        if isActive {
+            service.stop()
         }
     }
 }

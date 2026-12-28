@@ -13,6 +13,9 @@ enum PlaybackErrorMessage {
         if let privacy = error as? PrivacyError {
             return privacy.errorDescription ?? generic
         }
+        if let torrent = error as? TorrentStreamError {
+            return torrent.errorDescription ?? generic
+        }
         let nsError = error as NSError
         if nsError.domain == AVFoundationErrorDomain,
            let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError,

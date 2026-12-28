@@ -26,6 +26,14 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         NSFaceIDUsageDescription: "Unlock the app and protect your add-on configuration."
+        NSLocalNetworkUsageDescription: "Stremio streams torrents through a private server that runs only on this device."
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    dependencies:
+      - framework: Frameworks/TorrentEngine.xcframework
+        embed: false
+      - framework: Frameworks/MobileVLCKit.xcframework
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.pedrofolk.stremioios
@@ -38,6 +46,7 @@ targets:
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         INFOPLIST_KEY_CFBundleDisplayName: Stremio
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        OTHER_LDFLAGS: "$(inherited) -lresolv"
   StremioIOSTests:
     type: bundle.unit-test
     platform: iOS

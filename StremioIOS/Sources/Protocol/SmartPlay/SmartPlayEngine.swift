@@ -27,10 +27,15 @@ enum SmartPlayEngine {
     }
 
     static func isAllowed(_ stream: StreamSource, privacy: PrivacySettings) -> Bool {
-        guard stream.isDirectURL, stream.playbackURL?.host?.isEmpty == false else { return false }
         if privacy.blockP2P, stream.isP2P {
             return false
         }
+        // Torrent-only streams (infoHash, no direct URL) play through the local engine on
+        // 127.0.0.1, so HTTPS-Only does not apply to them.
+        if stream.needsTorrentEngine {
+            return true
+        }
+        guard stream.isDirectURL, stream.playbackURL?.host?.isEmpty == false else { return false }
         if privacy.enforceHTTPS, !stream.isHTTPS {
             return false
         }

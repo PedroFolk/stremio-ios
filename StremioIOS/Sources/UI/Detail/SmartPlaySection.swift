@@ -4,6 +4,7 @@ struct SmartPlaySection: View {
     let phase: TitleDetailModel.StreamPhase
     let result: SmartPlayResult
     let label: String
+    var noSourceReason: NoSourceReason = .noPlayable
     let onPlay: (StreamSource) -> Void
     let onSwitch: () -> Void
     let onRetry: () -> Void
@@ -14,7 +15,7 @@ struct SmartPlaySection: View {
 
     var body: some View {
         if !isLoading, result.best == nil {
-            NoSafeSourceView(onRetry: onRetry)
+            NoSafeSourceView(reason: noSourceReason, onRetry: onRetry)
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Button {
@@ -60,6 +61,7 @@ struct SmartPlaySection: View {
 }
 
 struct NoSafeSourceView: View {
+    var reason: NoSourceReason = .noPlayable
     let onRetry: () -> Void
 
     var body: some View {
@@ -68,14 +70,16 @@ struct NoSafeSourceView: View {
                 Image(systemName: "shield.lefthalf.filled")
                     .foregroundStyle(Theme.safe)
                     .accessibilityHidden(true)
-                Text("No safe source found")
+                Text(reason.title)
                     .font(.headline)
                     .foregroundStyle(.white)
+                    .accessibilityIdentifier("detail.noSourceTitle")
             }
-            Text("None of the sources from your add-ons pass your current Smart Play and privacy rules. Try another episode, add an add-on, or review Rules & Privacy.")
+            Text(reason.message)
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("detail.noSourceReason")
             Button("Try again", action: onRetry)
                 .buttonStyle(GlassPillButtonStyle(horizontalPadding: 14, verticalPadding: 8))
                 .accessibilityIdentifier("detail.retry")
@@ -102,7 +106,7 @@ struct NoSafeSourceView: View {
             onSwitch: {},
             onRetry: {}
         )
-        SmartPlaySection(phase: .loaded, result: .empty, label: "Play", onPlay: { _ in }, onSwitch: {}, onRetry: {})
+        SmartPlaySection(phase: .loaded, result: .empty, label: "Play", noSourceReason: .p2pBlocked, onPlay: { _ in }, onSwitch: {}, onRetry: {})
     }
     .padding()
     .background(Theme.canvas)

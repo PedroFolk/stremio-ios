@@ -53,6 +53,11 @@ final class TitleDetailModel: ObservableObject {
         return meta.episodes(inSeason: selectedSeason)
     }
 
+    /// Explains an empty Smart Play result for the current streams and privacy rules.
+    var noSourceReason: NoSourceReason {
+        NoSourceReason.evaluate(streams: streams, privacy: app.settings.privacySettings)
+    }
+
     var progress: WatchProgress? {
         app.progress(for: item.id)
     }

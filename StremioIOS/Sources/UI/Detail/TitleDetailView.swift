@@ -29,6 +29,7 @@ struct TitleDetailView: View {
                         phase: detail.phase,
                         result: detail.result,
                         label: detail.playLabel,
+                        noSourceReason: detail.noSourceReason,
                         onPlay: { stream in detail.play(stream) },
                         onSwitch: { showsSources = true },
                         onRetry: { detail.reloadStreams() }
