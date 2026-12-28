@@ -8,14 +8,16 @@ struct RootView: View {
 
     @State var tab: AppTab = .home
     @State var homePath: [AppRoute] = []
+    @State var explorePath: [AppRoute] = []
     @State var libraryPath: [AppRoute] = []
-    @State var searchPath: [AppRoute] = []
+    @State var profilePath: [AppRoute] = []
 
     private var showsDock: Bool {
         switch tab {
         case .home: return homePath.isEmpty
+        case .explore: return explorePath.isEmpty
         case .library: return libraryPath.isEmpty
-        case .search: return searchPath.isEmpty
+        case .profile: return profilePath.isEmpty
         }
     }
 
@@ -25,15 +27,18 @@ struct RootView: View {
             switch tab {
             case .home:
                 tabStack(path: $homePath) { HomeView(path: $homePath) }
+            case .explore:
+                tabStack(path: $explorePath) { ExploreView(path: $explorePath) }
             case .library:
                 tabStack(path: $libraryPath) { LibraryView(path: $libraryPath) }
-            case .search:
-                tabStack(path: $searchPath) { SearchView(path: $searchPath) }
+            case .profile:
+                tabStack(path: $profilePath) { ProfileView(path: $profilePath) }
             }
         }
         .overlay(alignment: .bottom) {
             if showsDock {
                 GlassTabDock(selection: $tab, onReselect: popToRoot)
+                    .padding(.horizontal, 18)
                     .padding(.bottom, 6)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -90,8 +95,9 @@ struct RootView: View {
     private func popToRoot(_ tab: AppTab) {
         switch tab {
         case .home: homePath.removeAll()
+        case .explore: explorePath.removeAll()
         case .library: libraryPath.removeAll()
-        case .search: searchPath.removeAll()
+        case .profile: profilePath.removeAll()
         }
     }
 }

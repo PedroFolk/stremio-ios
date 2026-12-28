@@ -7,7 +7,7 @@ struct GlassTabDock: View {
     @Namespace var pill
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(AppTab.allCases) { tab in
                 Button {
                     if selection == tab {
@@ -23,9 +23,11 @@ struct GlassTabDock: View {
                             .font(.system(size: 17, weight: .semibold))
                         Text(tab.title)
                             .font(.caption2.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                     .foregroundStyle(selection == tab ? Color.white : Theme.secondaryText)
-                    .frame(width: 82, height: 50)
+                    .frame(maxWidth: .infinity, minHeight: 50, maxHeight: 50)
                     .background {
                         if selection == tab {
                             Capsule()
@@ -45,6 +47,7 @@ struct GlassTabDock: View {
             }
         }
         .padding(5)
+        .frame(maxWidth: 400)
         .liquidGlass(in: Capsule())
         .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
     }
@@ -61,6 +64,7 @@ private struct StatefulPreviewDock: View {
         ZStack(alignment: .bottom) {
             ArtPalette.amber.gradient.ignoresSafeArea()
             GlassTabDock(selection: $tab)
+                .padding(.horizontal, 18)
         }
     }
 }

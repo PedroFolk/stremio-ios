@@ -19,6 +19,7 @@ final class PlaybackController: ObservableObject {
     private let store: ContinueWatchingStore
     private let rules: SmartPlayRules
     private let privacy: PrivacySettings
+    private let subtitlePreference: SubtitlePreference?
     private var source: PlaybackSource?
     private var timeObserver: Any?
     private var statusObservation: NSKeyValueObservation?
@@ -27,11 +28,18 @@ final class PlaybackController: ObservableObject {
     private var didPrepareItem = false
     private var isStopped = false
 
-    init(request: PlayerRequest, store: ContinueWatchingStore, rules: SmartPlayRules, privacy: PrivacySettings) {
+    init(
+        request: PlayerRequest,
+        store: ContinueWatchingStore,
+        rules: SmartPlayRules,
+        privacy: PrivacySettings,
+        subtitles: SubtitlePreference? = nil
+    ) {
         self.request = request
         self.store = store
         self.rules = rules
         self.privacy = privacy
+        self.subtitlePreference = subtitles
     }
 
     func start() {
@@ -178,7 +186,8 @@ final class PlaybackController: ObservableObject {
             from: legibleGroup.options,
             withoutMediaCharacteristics: [.containsOnlyForcedSubtitles]
         )
-        if let language = MediaTrackSelector.subtitleLanguage(audioLanguage: audioLanguage, preferred: preferred),
+        let subtitlePreferred = subtitlePreference?.languages ?? preferred
+        if let language = MediaTrackSelector.subtitleLanguage(audioLanguage: audioLanguage, preferred: subtitlePreferred),
            let index = MediaTrackSelector.preferredIndex(languages: subtitles.map(\.languageTag), preferred: [language]) {
             item.select(subtitles[index], in: legibleGroup)
         } else if legibleGroup.allowsEmptySelection {

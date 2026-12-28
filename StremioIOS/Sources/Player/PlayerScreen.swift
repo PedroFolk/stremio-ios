@@ -7,9 +7,15 @@ struct PlayerScreen: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.scenePhase) var scenePhase
 
-    init(request: PlayerRequest, store: ContinueWatchingStore, rules: SmartPlayRules, privacy: PrivacySettings) {
+    init(
+        request: PlayerRequest,
+        store: ContinueWatchingStore,
+        rules: SmartPlayRules,
+        privacy: PrivacySettings,
+        subtitles: SubtitlePreference? = nil
+    ) {
         _controller = StateObject(
-            wrappedValue: PlaybackController(request: request, store: store, rules: rules, privacy: privacy)
+            wrappedValue: PlaybackController(request: request, store: store, rules: rules, privacy: privacy, subtitles: subtitles)
         )
     }
 
