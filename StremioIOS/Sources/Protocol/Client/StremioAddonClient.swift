@@ -9,10 +9,12 @@ struct StremioAddonClient: AddonProviding {
 
     let session: URLSession
     let validator: PrivacyURLValidator
+    let staticCatalogCache: StaticCatalogCache
 
-    init(session: URLSession, validator: PrivacyURLValidator) {
+    init(session: URLSession, validator: PrivacyURLValidator, staticCatalogCache: StaticCatalogCache = StaticCatalogCache()) {
         self.session = session
         self.validator = validator
+        self.staticCatalogCache = staticCatalogCache
     }
 
     init(privacy: PrivacySettings = .default) {

@@ -1,5 +1,10 @@
 import Foundation
 
+struct SearchHits: Sendable {
+    var remote: [CatalogItem]
+    var local: [CatalogItem]
+}
+
 extension StremioAddonClient {
     func resolvedManifest(for addon: AddonConfig) async throws -> AddonManifest {
         if let manifest = addon.manifest {
@@ -22,16 +27,53 @@ extension StremioAddonClient {
     func search(_ query: String, addons: [AddonConfig]) async -> [CatalogItem] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
-        let lists: [[CatalogItem]] = await Self.orderedResults(addons.filter(\.isEnabled)) { addon in
-            guard let manifest = try? await self.resolvedManifest(for: addon), manifest.supportsSearch else {
+        let hits: [SearchHits] = await Self.orderedResults(addons.filter(\.isEnabled)) { addon in
+            guard let manifest = try? await self.resolvedManifest(for: addon) else {
                 return nil
             }
-            let perCatalog: [[CatalogItem]] = await Self.orderedResults(manifest.searchCatalogs) { catalog in
-                try? await self.catalog(addon: addon, type: catalog.type, id: catalog.id, extra: [.search(trimmed)])
+            let catalogs = manifest.catalogs.filter { $0.supportsSearch || !$0.requiresExtra }
+            guard !catalogs.isEmpty else { return nil }
+            let perCatalog: [SearchHits] = await Self.orderedResults(catalogs) { catalog in
+                if catalog.supportsSearch {
+                    guard let items = try? await self.catalog(
+                        addon: addon,
+                        type: catalog.type,
+                        id: catalog.id,
+                        extra: [.search(trimmed)]
+                    ) else {
+                        return nil
+                    }
+                    return SearchHits(remote: items, local: [])
+                }
+                guard let items = try? await self.staticCatalogItems(addon: addon, catalog: catalog) else {
+                    return nil
+                }
+                return SearchHits(remote: [], local: Self.items(items, matching: trimmed))
             }
-            return perCatalog.flatMap { $0 }
+            return SearchHits(
+                remote: perCatalog.flatMap(\.remote),
+                local: perCatalog.flatMap(\.local)
+            )
         }
-        return Self.dedupedItems(lists)
+        return Self.dedupedItems([hits.flatMap(\.remote), hits.flatMap(\.local)])
+    }
+
+    func staticCatalogItems(addon: AddonConfig, catalog: AddonCatalog) async throws -> [CatalogItem] {
+        let key = "\(addon.manifestURL)|\(catalog.key)"
+        if let cached = staticCatalogCache.items(for: key) {
+            return cached
+        }
+        let items = try await self.catalog(addon: addon, type: catalog.type, id: catalog.id, extra: [])
+        staticCatalogCache.store(items, for: key)
+        return items
+    }
+
+    static func items(_ items: [CatalogItem], matching query: String) -> [CatalogItem] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return [] }
+        return items.filter { item in
+            item.name.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
     }
 
     func meta(addons: [AddonConfig], type: String, id: String) async throws -> MetaDetail {
