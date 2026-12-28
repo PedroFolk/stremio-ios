@@ -2,12 +2,13 @@ import SwiftUI
 
 @main
 struct StremioIOSApp: App {
+    @StateObject private var model = AppModel(environment: .current)
+
     var body: some Scene {
         WindowGroup {
-            Text("Stremio iOS")
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.black)
+            RootView(lock: model.lock)
+                .environmentObject(model)
+                .preferredColorScheme(.dark)
         }
     }
 }
