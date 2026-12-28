@@ -3,8 +3,19 @@ import SwiftUI
 struct PlayerHost: View {
     let request: PlayerRequest
 
+    @EnvironmentObject var model: AppModel
+
     var body: some View {
-        PlaceholderPlayerView(request: request)
+        if model.isUITesting {
+            PlaceholderPlayerView(request: request)
+        } else {
+            PlayerScreen(
+                request: request,
+                store: model.continueWatching,
+                rules: model.settings.smartPlayRules,
+                privacy: model.settings.privacySettings
+            )
+        }
     }
 }
 
@@ -67,4 +78,5 @@ struct PlaceholderPlayerView: View {
             stream: SampleCatalog.streams(for: "tt11280740:2:4")[1]
         )
     )
+    .environmentObject(AppModel.preview())
 }
