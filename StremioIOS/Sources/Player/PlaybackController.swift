@@ -35,6 +35,7 @@ final class PlaybackController: ObservableObject {
     private let credentials: ProxyCredentials?
     private let torrentService: TorrentStreamServicing
     private let torrentLease: TorrentEngineLease
+    private let subtitlePreference: SubtitlePreference?
     private var source: PlaybackSource?
     private var timeObserver: Any?
     private var statusObservation: NSKeyValueObservation?
@@ -50,7 +51,8 @@ final class PlaybackController: ObservableObject {
         rules: SmartPlayRules,
         privacy: PrivacySettings,
         credentials: ProxyCredentials? = nil,
-        torrentService: TorrentStreamServicing = TorrentStreamService.shared
+        torrentService: TorrentStreamServicing = TorrentStreamService.shared,
+        subtitles: SubtitlePreference? = nil
     ) {
         self.request = request
         self.store = store
@@ -59,6 +61,7 @@ final class PlaybackController: ObservableObject {
         self.credentials = credentials
         self.torrentService = torrentService
         self.torrentLease = TorrentEngineLease(service: torrentService)
+        self.subtitlePreference = subtitles
         let isTorrent = request.stream.needsTorrentEngine
         self.isTorrent = isTorrent
         if !isTorrent {
@@ -109,7 +112,7 @@ final class PlaybackController: ObservableObject {
     func saveProgress() {
         guard !isStopped, didPrepareItem else { return }
         switch engine {
-        case .vlc?:
+        case .vlcKit?:
             guard let session = vlcSession, !session.isClosed else { return }
             save(position: session.positionSeconds, duration: session.durationSeconds)
         case .avPlayer?, nil:
@@ -192,7 +195,7 @@ final class PlaybackController: ObservableObject {
         switch selected {
         case .avPlayer:
             startAVPlayer(with: source)
-        case .vlc:
+        case .vlcKit:
             startVLC(with: source)
         }
     }
@@ -350,7 +353,8 @@ final class PlaybackController: ObservableObject {
             from: legibleGroup.options,
             withoutMediaCharacteristics: [.containsOnlyForcedSubtitles]
         )
-        if let language = MediaTrackSelector.subtitleLanguage(audioLanguage: audioLanguage, preferred: preferred),
+        let subtitlePreferred = subtitlePreference?.languages ?? preferred
+        if let language = MediaTrackSelector.subtitleLanguage(audioLanguage: audioLanguage, preferred: subtitlePreferred),
            let index = MediaTrackSelector.preferredIndex(languages: subtitles.map(\.languageTag), preferred: [language]) {
             item.select(subtitles[index], in: legibleGroup)
         } else if legibleGroup.allowsEmptySelection {

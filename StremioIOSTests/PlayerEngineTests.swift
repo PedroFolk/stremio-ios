@@ -75,32 +75,32 @@ final class PlayerEngineSelectorTests: XCTestCase {
     func testNonNativeContainersUseVLC() {
         for path in ["a.mkv", "a.MKV", "a.avi", "a.webm", "a.wmv", "a.flv", "a.ts"] {
             let resolved = url("https://cdn.example.com/\(path)")
-            XCTAssertEqual(PlayerEngineSelector.engine(for: resolved, filename: nil, isTorrent: false), .vlc, path)
-            XCTAssertEqual(PlayerEngineSelector.engine(for: resolved, filename: nil, isTorrent: true), .vlc, path)
+            XCTAssertEqual(PlayerEngineSelector.engine(for: resolved, filename: nil, isTorrent: false), .vlcKit, path)
+            XCTAssertEqual(PlayerEngineSelector.engine(for: resolved, filename: nil, isTorrent: true), .vlcKit, path)
         }
     }
 
     func testUnknownExtensionDependsOnStreamKind() {
         let extensionless = url("https://cdn.example.com/play?id=1")
         XCTAssertEqual(PlayerEngineSelector.engine(for: extensionless, filename: nil, isTorrent: false), .avPlayer)
-        XCTAssertEqual(PlayerEngineSelector.engine(for: extensionless, filename: nil, isTorrent: true), .vlc)
+        XCTAssertEqual(PlayerEngineSelector.engine(for: extensionless, filename: nil, isTorrent: true), .vlcKit)
 
         let unknown = url("https://cdn.example.com/stream.php")
         XCTAssertEqual(PlayerEngineSelector.engine(for: unknown, filename: nil, isTorrent: false), .avPlayer)
-        XCTAssertEqual(PlayerEngineSelector.engine(for: unknown, filename: nil, isTorrent: true), .vlc)
+        XCTAssertEqual(PlayerEngineSelector.engine(for: unknown, filename: nil, isTorrent: true), .vlcKit)
 
         XCTAssertEqual(PlayerEngineSelector.engine(for: nil, filename: nil, isTorrent: false), .avPlayer)
-        XCTAssertEqual(PlayerEngineSelector.engine(for: nil, filename: nil, isTorrent: true), .vlc)
+        XCTAssertEqual(PlayerEngineSelector.engine(for: nil, filename: nil, isTorrent: true), .vlcKit)
     }
 
     func testFallsBackToBehaviorHintsFilename() {
         XCTAssertEqual(
             PlayerEngineSelector.engine(for: url("https://cdn.example.com/play?id=1"), filename: "Movie.2024.1080p.mkv", isTorrent: false),
-            .vlc
+            .vlcKit
         )
         XCTAssertEqual(
             PlayerEngineSelector.engine(for: url("https://cdn.example.com/stream.php"), filename: "Movie.mkv", isTorrent: false),
-            .vlc
+            .vlcKit
         )
         XCTAssertEqual(PlayerEngineSelector.engine(for: nil, filename: "Movie.mp4", isTorrent: true), .avPlayer)
         // A recognized URL extension wins over the filename hint.
@@ -112,14 +112,14 @@ final class PlayerEngineSelectorTests: XCTestCase {
 
     func testTorrentLoopbackURLUsesItsFilenameExtension() {
         let mkv = url("http://127.0.0.1:52100/s/0123456789abcdef0123456789abcdef/Movie%20Name%202024.MKV")
-        XCTAssertEqual(PlayerEngineSelector.engine(for: mkv, filename: nil, isTorrent: true), .vlc)
+        XCTAssertEqual(PlayerEngineSelector.engine(for: mkv, filename: nil, isTorrent: true), .vlcKit)
         let mp4 = url("http://127.0.0.1:52100/s/0123456789abcdef0123456789abcdef/Movie.mp4")
         XCTAssertEqual(PlayerEngineSelector.engine(for: mp4, filename: nil, isTorrent: true), .avPlayer)
     }
 
     func testStreamOverloadReadsFilenameHint() {
         let stream = StreamSource(url: "https://cdn.example.com/play?id=9", behaviorHints: StreamBehaviorHints(filename: "Show.S01E01.webm"))
-        XCTAssertEqual(PlayerEngineSelector.engine(for: stream, resolvedURL: stream.playbackURL, isTorrent: false), .vlc)
+        XCTAssertEqual(PlayerEngineSelector.engine(for: stream, resolvedURL: stream.playbackURL, isTorrent: false), .vlcKit)
         let plain = StreamSource(url: "https://cdn.example.com/play?id=9")
         XCTAssertEqual(PlayerEngineSelector.engine(for: plain, resolvedURL: plain.playbackURL, isTorrent: false), .avPlayer)
     }
@@ -262,7 +262,7 @@ final class TorrentPlaybackLifecycleTests: XCTestCase {
         XCTAssertEqual(service.requests.count, 1)
         XCTAssertEqual(service.requests.first?.infoHash, infoHash)
         XCTAssertEqual(service.requests.first?.fileIdx, 1)
-        XCTAssertEqual(controller.engine, .vlc)
+        XCTAssertEqual(controller.engine, .vlcKit)
         XCTAssertEqual(controller.state, .loading)
         let session = try XCTUnwrap(controller.vlcSession)
         XCTAssertFalse(session.isClosed)
@@ -374,7 +374,7 @@ final class TorrentPlaybackLifecycleTests: XCTestCase {
         let service = MockTorrentStreamService(behavior: .succeed(loopbackMKV))
         let mkv = makeController(stream: StreamSource(url: "https://cdn.example.com/a.mkv"), privacy: .default, service: service)
         XCTAssertFalse(mkv.isTorrent)
-        XCTAssertEqual(mkv.engine, .vlc)
+        XCTAssertEqual(mkv.engine, .vlcKit)
         let mp4 = makeController(stream: StreamSource(url: "https://cdn.example.com/a.mp4"), privacy: .default, service: service)
         XCTAssertEqual(mp4.engine, .avPlayer)
         mkv.stop()

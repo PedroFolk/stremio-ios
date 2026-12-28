@@ -1,10 +1,5 @@
 import Foundation
 
-enum PlayerEngine: Equatable {
-    case avPlayer
-    case vlc
-}
-
 /// Pure decision of which playback engine handles a resolved stream URL.
 ///
 /// - Native containers (HLS, MP4 family, QuickTime) stay on AVPlayer.
@@ -23,9 +18,9 @@ enum PlayerEngineSelector {
         case let ext? where nativeExtensions.contains(ext):
             return .avPlayer
         case let ext? where vlcExtensions.contains(ext):
-            return .vlc
+            return .vlcKit
         default:
-            return isTorrent ? .vlc : .avPlayer
+            return isTorrent ? .vlcKit : .avPlayer
         }
     }
 

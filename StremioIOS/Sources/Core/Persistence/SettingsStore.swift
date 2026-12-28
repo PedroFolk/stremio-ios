@@ -6,6 +6,8 @@ final class SettingsStore: ObservableObject {
     static let privacySettingsKey = "privacySettings"
     static let addonConfigsAccount = "addon-configs"
     static let proxyCredentialsAccount = "proxy-credentials"
+    static let defaultSubtitlesKey = "defaultSubtitles"
+    static let playerEngineKey = "playerEngine"
 
     @Published var smartPlayRules: SmartPlayRules {
         didSet { save(smartPlayRules, forKey: SettingsStore.smartPlayRulesKey) }
@@ -13,6 +15,14 @@ final class SettingsStore: ObservableObject {
 
     @Published var privacySettings: PrivacySettings {
         didSet { save(privacySettings, forKey: SettingsStore.privacySettingsKey) }
+    }
+
+    @Published var defaultSubtitles: SubtitlePreference {
+        didSet { defaults.set(defaultSubtitles.rawValue, forKey: SettingsStore.defaultSubtitlesKey) }
+    }
+
+    @Published var playerEngine: PlayerEngine {
+        didSet { defaults.set(playerEngine.rawValue, forKey: SettingsStore.playerEngineKey) }
     }
 
     @Published private(set) var addons: [AddonConfig]
@@ -28,6 +38,8 @@ final class SettingsStore: ObservableObject {
         self.secureStore = secureStore
         smartPlayRules = SettingsStore.load(SmartPlayRules.self, forKey: SettingsStore.smartPlayRulesKey, from: defaults) ?? .default
         privacySettings = SettingsStore.load(PrivacySettings.self, forKey: SettingsStore.privacySettingsKey, from: defaults) ?? .default
+        defaultSubtitles = defaults.string(forKey: SettingsStore.defaultSubtitlesKey).flatMap(SubtitlePreference.init(rawValue:)) ?? .default
+        playerEngine = defaults.string(forKey: SettingsStore.playerEngineKey).flatMap(PlayerEngine.init(rawValue:)) ?? .default
         addons = (try? secureStore.codable([AddonConfig].self, for: SettingsStore.addonConfigsAccount)) ?? []
         proxyCredentials = SettingsStore.loadProxyCredentials(from: secureStore)
     }

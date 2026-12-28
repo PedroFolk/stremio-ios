@@ -13,7 +13,8 @@ struct PlayerScreen: View {
         rules: SmartPlayRules,
         privacy: PrivacySettings,
         credentials: ProxyCredentials? = nil,
-        torrentService: TorrentStreamServicing = TorrentStreamService.shared
+        torrentService: TorrentStreamServicing = TorrentStreamService.shared,
+        subtitles: SubtitlePreference? = nil
     ) {
         _controller = StateObject(
             wrappedValue: PlaybackController(
@@ -22,7 +23,8 @@ struct PlayerScreen: View {
                 rules: rules,
                 privacy: privacy,
                 credentials: credentials,
-                torrentService: torrentService
+                torrentService: torrentService,
+                subtitles: subtitles
             )
         )
     }
@@ -57,7 +59,7 @@ struct PlayerScreen: View {
                             .controlSize(.large)
                             .accessibilityIdentifier("player.loading")
                     }
-                case .vlc?:
+                case .vlcKit?:
                     if let session = controller.vlcSession {
                         VLCPlayerView(
                             session: session,

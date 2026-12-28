@@ -21,6 +21,7 @@ final class AppModel: ObservableObject {
 
     @Published private(set) var trending: [CatalogItem] = []
     @Published private(set) var activeProgress: [WatchProgress] = []
+    @Published private(set) var recentlyWatched: [WatchProgress] = []
     @Published private(set) var libraryItems: [CatalogItem] = []
     @Published private(set) var isLoadingHome = false
     @Published private(set) var isUsingSampleCatalog = false
@@ -29,6 +30,8 @@ final class AppModel: ObservableObject {
     @Published var searchQuery = ""
     @Published private(set) var searchResults: [CatalogItem] = []
     @Published private(set) var isSearching = false
+
+    @Published var exploreFilter = ExploreFilter()
 
     private var searchTask: Task<Void, Never>?
     private var cachedClient: (privacy: PrivacySettings, client: StremioAddonClient)?
@@ -56,6 +59,7 @@ final class AppModel: ObservableObject {
         seedDefaultAddonIfNeeded(defaults: environment.defaults)
 
         activeProgress = continueWatching.active()
+        recentlyWatched = continueWatching.all()
         libraryItems = library.all()
 
         settings.objectWillChange
@@ -132,6 +136,20 @@ final class AppModel: ObservableObject {
 
     func refreshProgress() {
         activeProgress = continueWatching.active()
+        recentlyWatched = continueWatching.all()
+    }
+
+    var profileStats: ProfileStats {
+        ProfileStats.compute(progress: recentlyWatched, libraryCount: libraryItems.count)
+    }
+
+    var profileIdentity: ProfileIdentity {
+        ProfileIdentity.make(email: account.email, isSignedIn: account.isSignedIn)
+    }
+
+    func clearWatchHistory() {
+        continueWatching.removeAll()
+        refreshProgress()
     }
 
     func loadHomeIfNeeded() async {
