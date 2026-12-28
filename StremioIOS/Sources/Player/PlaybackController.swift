@@ -19,7 +19,7 @@ final class PlaybackController: ObservableObject {
     private let store: ContinueWatchingStore
     private let rules: SmartPlayRules
     private let privacy: PrivacySettings
-    private let subtitles: SubtitlePreference?
+    private let subtitlePreference: SubtitlePreference?
     private var source: PlaybackSource?
     private var timeObserver: Any?
     private var statusObservation: NSKeyValueObservation?
@@ -39,7 +39,7 @@ final class PlaybackController: ObservableObject {
         self.store = store
         self.rules = rules
         self.privacy = privacy
-        self.subtitles = subtitles
+        self.subtitlePreference = subtitles
     }
 
     func start() {
@@ -186,7 +186,7 @@ final class PlaybackController: ObservableObject {
             from: legibleGroup.options,
             withoutMediaCharacteristics: [.containsOnlyForcedSubtitles]
         )
-        let subtitlePreferred = subtitles?.languages ?? preferred
+        let subtitlePreferred = subtitlePreference?.languages ?? preferred
         if let language = MediaTrackSelector.subtitleLanguage(audioLanguage: audioLanguage, preferred: subtitlePreferred),
            let index = MediaTrackSelector.preferredIndex(languages: subtitles.map(\.languageTag), preferred: [language]) {
             item.select(subtitles[index], in: legibleGroup)

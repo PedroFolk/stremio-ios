@@ -50,7 +50,7 @@ enum ExploreReleaseWindow: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .any: return "Any Year"
-        case .recent: return "2024 – 2025"
+        case .recent: return "2024+"
         case .twenties: return "2020s"
         case .tens: return "2010s"
         case .classic: return "Classic"

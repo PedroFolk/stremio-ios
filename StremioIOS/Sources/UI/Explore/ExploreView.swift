@@ -54,6 +54,7 @@ struct ExploreView: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.canvas)
         .toolbar(.hidden, for: .navigationBar)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("explore.view")
         .sheet(isPresented: $isShowingFilters) {
             ExploreFiltersSheet(filter: $model.exploreFilter, resultCount: results.count)
