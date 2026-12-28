@@ -7,8 +7,9 @@ enum AppRoute: Hashable {
 
 enum AppTab: String, CaseIterable, Identifiable {
     case home
+    case explore
     case library
-    case search
+    case profile
 
     var id: String {
         rawValue
@@ -17,16 +18,18 @@ enum AppTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .home: return "Home"
+        case .explore: return "Explore"
         case .library: return "Library"
-        case .search: return "Search"
+        case .profile: return "Profile"
         }
     }
 
     var systemImage: String {
         switch self {
         case .home: return "house.fill"
+        case .explore: return "safari.fill"
         case .library: return "bookmark.fill"
-        case .search: return "magnifyingglass"
+        case .profile: return "person.crop.circle.fill"
         }
     }
 }

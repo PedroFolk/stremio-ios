@@ -26,8 +26,9 @@ final class SmokeUITests: XCTestCase {
         requireElement("upNext.rail")
         requireElement("rules.button")
         requireElement("tab.home")
+        requireElement("tab.explore")
         requireElement("tab.library")
-        requireElement("tab.search")
+        requireElement("tab.profile")
         attachScreenshot("01-Home")
         XCTAssertTrue(scrollTo("trending.grid").exists)
         XCTAssertTrue(scrollTo("trending.item.\(movieID)").exists)
@@ -100,17 +101,57 @@ final class SmokeUITests: XCTestCase {
         requireElement("library.view")
         attachScreenshot("08-Library")
 
-        requireElement("tab.search").tap()
+        requireElement("tab.explore").tap()
         let field = requireElement("search.field")
         field.tap()
         field.typeText("Sev")
         field.typeText("\n")
         requireElement("search.results")
         requireElement("search.item.\(seriesID)")
-        attachScreenshot("09-Search")
+        attachScreenshot("09-Explore-Search")
+
+        let result = scrollTo("search.item.\(seriesID)")
+        XCTAssertTrue(result.exists)
+        result.tap()
+        requireElement("detail.smartPlay")
+        waitForDisappearance(element("tab.explore"))
+
+        requireElement("detail.back").tap()
+        requireElement("search.field")
+        requireElement("tab.explore")
 
         requireElement("tab.home").tap()
         requireElement("home.hero")
+        assertForeground()
+    }
+
+    func testProfileTabOpensRulesWithDockHidden() {
+        requireElement("tab.profile").tap()
+        requireElement("profile.view")
+        attachScreenshot("11-Profile")
+
+        let rules = scrollTo("profile.rules")
+        XCTAssertTrue(rules.exists)
+        rules.tap()
+        requireElement("settings.form")
+        waitForDisappearance(element("tab.profile"))
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        requireElement("profile.view")
+        requireElement("tab.profile")
+
+        requireElement("tab.home").tap()
+        requireElement("home.hero")
+        assertForeground()
+    }
+
+    func testHomeDetailHidesDockAndBackRestoresIt() {
+        requireElement("home.details").tap()
+        requireElement("detail.smartPlay")
+        waitForDisappearance(element("tab.home"))
+        requireElement("detail.back").tap()
+        requireElement("home.hero")
+        requireElement("tab.home")
         assertForeground()
     }
 
