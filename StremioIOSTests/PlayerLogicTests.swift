@@ -78,6 +78,51 @@ final class PlayerLogicTests: XCTestCase {
         XCTAssertEqual(ResumePolicy.resumePosition(for: reloaded.progress(for: "tt11280740"), videoId: "tt11280740:2:4"), 900)
     }
 
+    func testLaterProgressReplacesEarlierForSameTitle() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = ContinueWatchingStore(directory: directory)
+        store.upsert(try XCTUnwrap(request().watchProgress(positionSeconds: 300, durationSeconds: 3_000)))
+        store.upsert(try XCTUnwrap(request().watchProgress(positionSeconds: 1_200, durationSeconds: 3_000)))
+        let reloaded = ContinueWatchingStore(directory: directory)
+        XCTAssertEqual(reloaded.progress(for: "tt11280740")?.positionSeconds, 1_200)
+    }
+
+    @MainActor
+    func testStopWithoutPreparedItemDoesNotOverwriteSavedProgress() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = ContinueWatchingStore(directory: directory)
+        let saved = try XCTUnwrap(request().watchProgress(positionSeconds: 900, durationSeconds: 3_000))
+        store.upsert(saved)
+
+        let controller = PlaybackController(request: request(), store: store, rules: SmartPlayRules(), privacy: .default)
+        controller.saveProgress()
+        controller.stop()
+        controller.stop()
+        XCTAssertEqual(store.progress(for: "tt11280740"), saved)
+    }
+
+    @MainActor
+    func testRejectedStreamFailsWithoutSavingProgress() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = ContinueWatchingStore(directory: directory)
+        let controller = PlaybackController(
+            request: request(stream: StreamSource(url: "http://cdn.example.com/a.mp4")),
+            store: store,
+            rules: SmartPlayRules(),
+            privacy: .default
+        )
+        controller.start()
+        guard case .failed(let message, _) = controller.state else {
+            return XCTFail("Expected failed state, got \(controller.state)")
+        }
+        XCTAssertEqual(message, PrivacyError.insecureScheme.errorDescription)
+        controller.stop()
+        XCTAssertNil(store.progress(for: "tt11280740"))
+    }
+
     func testLanguageMatchingByPrefix() {
         XCTAssertTrue(MediaTrackSelector.matches("pt", preferred: "pt-BR"))
         XCTAssertTrue(MediaTrackSelector.matches("pt_BR", preferred: "pt-BR"))
