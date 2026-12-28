@@ -5,6 +5,7 @@ final class SettingsStore: ObservableObject {
     static let smartPlayRulesKey = "smartPlayRules"
     static let privacySettingsKey = "privacySettings"
     static let addonConfigsAccount = "addon-configs"
+    static let proxyCredentialsAccount = "proxy-credentials"
 
     @Published var smartPlayRules: SmartPlayRules {
         didSet { save(smartPlayRules, forKey: SettingsStore.smartPlayRulesKey) }
@@ -16,6 +17,9 @@ final class SettingsStore: ObservableObject {
 
     @Published private(set) var addons: [AddonConfig]
 
+    /// SOCKS5 credentials. Kept only in the secure store, never in UserDefaults.
+    @Published private(set) var proxyCredentials: ProxyCredentials?
+
     private let defaults: UserDefaults
     private let secureStore: SecureStore
 
@@ -25,6 +29,7 @@ final class SettingsStore: ObservableObject {
         smartPlayRules = SettingsStore.load(SmartPlayRules.self, forKey: SettingsStore.smartPlayRulesKey, from: defaults) ?? .default
         privacySettings = SettingsStore.load(PrivacySettings.self, forKey: SettingsStore.privacySettingsKey, from: defaults) ?? .default
         addons = (try? secureStore.codable([AddonConfig].self, for: SettingsStore.addonConfigsAccount)) ?? []
+        proxyCredentials = SettingsStore.loadProxyCredentials(from: secureStore)
     }
 
     var enabledAddons: [AddonConfig] {
@@ -76,6 +81,26 @@ final class SettingsStore: ObservableObject {
 
     func reloadAddons() {
         addons = (try? secureStore.codable([AddonConfig].self, for: SettingsStore.addonConfigsAccount)) ?? []
+    }
+
+    /// Persists SOCKS5 credentials in the secure store. Passing `nil`, or credentials whose
+    /// fields are both empty, deletes the stored entry.
+    func setProxyCredentials(_ credentials: ProxyCredentials?) throws {
+        guard let credentials, !credentials.isEmpty else {
+            try secureStore.delete(SettingsStore.proxyCredentialsAccount)
+            proxyCredentials = nil
+            return
+        }
+        try secureStore.setCodable(credentials, for: SettingsStore.proxyCredentialsAccount)
+        proxyCredentials = credentials
+    }
+
+    private static func loadProxyCredentials(from secureStore: SecureStore) -> ProxyCredentials? {
+        guard let stored = try? secureStore.codable(ProxyCredentials.self, for: SettingsStore.proxyCredentialsAccount),
+              !stored.isEmpty else {
+            return nil
+        }
+        return stored
     }
 
     private func save<T: Encodable>(_ value: T, forKey key: String) {
