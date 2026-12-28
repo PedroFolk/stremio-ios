@@ -67,18 +67,6 @@ struct Episode: Codable, Hashable, Identifiable {
 
     var releasedDate: Date? {
         guard let released, !released.isEmpty else { return nil }
-        return Episode.fractionalFormatter.date(from: released) ?? Episode.plainFormatter.date(from: released)
+        return ISO8601Dates.date(from: released)
     }
-
-    private static let fractionalFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-
-    private static let plainFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
 }

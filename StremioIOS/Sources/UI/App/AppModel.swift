@@ -18,6 +18,7 @@ final class AppModel: ObservableObject {
     let library: LibraryStore
     let lock: AppLock
     let account: StremioAccountManager
+    let librarySync: StremioLibrarySyncer
 
     @Published private(set) var trending: [CatalogItem] = []
     @Published private(set) var activeProgress: [WatchProgress] = []
@@ -51,6 +52,7 @@ final class AppModel: ObservableObject {
             settings: accountSettings,
             makeClient: { StremioAuthClient(privacy: accountSettings.privacySettings) }
         )
+        librarySync = StremioLibrarySyncer(account: account, continueWatching: continueWatching, library: library)
 
         if environment.isUITesting {
             continueWatching.removeAll()
@@ -79,6 +81,11 @@ final class AppModel: ObservableObject {
                 Task { await self.reloadHome() }
             }
             .store(in: &cancellables)
+
+        librarySync.onStoresChanged = { [weak self] in
+            self?.refreshProgress()
+            self?.refreshLibrary()
+        }
 
         $searchQuery
             .dropFirst()
@@ -147,6 +154,19 @@ final class AppModel: ObservableObject {
         ProfileIdentity.make(email: account.email, isSignedIn: account.isSignedIn)
     }
 
+    /// Pulls and merges the Stremio cloud library; published state is refreshed through
+    /// `librarySync.onStoresChanged`. No-op while UI testing or signed out; concurrent calls share one sync.
+    func syncStremioLibrary() async {
+        guard !isUITesting, account.isSignedIn else { return }
+        await librarySync.sync()
+    }
+
+    /// Forwards a playback progress save to the cloud (throttled unless `forcePush`).
+    func progressSaved(_ progress: WatchProgress, forcePush: Bool) {
+        guard !isUITesting else { return }
+        librarySync.progressSaved(progress, force: forcePush)
+    }
+
     func clearWatchHistory() {
         continueWatching.removeAll()
         refreshProgress()
@@ -167,6 +187,7 @@ final class AppModel: ObservableObject {
         }
         isLoadingHome = true
         defer { isLoadingHome = false }
+        let librarySyncTask = Task { await self.syncStremioLibrary() }
         let addons = settings.enabledAddons
         let addonClient = self.client
         async let movies = addonClient.catalogs(addons: addons, type: "movie")
@@ -181,6 +202,7 @@ final class AppModel: ObservableObject {
             trending = merged
             isUsingSampleCatalog = false
         }
+        await librarySyncTask.value
     }
 
     var usesSampleContent: Bool {
@@ -262,8 +284,11 @@ final class AppModel: ObservableObject {
     }
 
     func toggleLibrary(_ item: CatalogItem) {
-        library.toggle(item)
+        let isSaved = library.toggle(item)
         libraryItems = library.all()
+        if !isUITesting {
+            librarySync.libraryChanged(item, isSaved: isSaved)
+        }
     }
 
     func refreshLibrary() {
@@ -285,8 +310,12 @@ final class AppModel: ObservableObject {
     func signInToStremio(email: String, password: String) async -> Bool {
         let before = settings.addons
         let signedIn = await account.signIn(email: email, password: password)
-        if signedIn, settings.addons == before {
-            await reloadHome()
+        if signedIn {
+            if settings.addons == before {
+                await reloadHome()
+            } else {
+                await syncStremioLibrary()
+            }
         }
         return signedIn
     }
@@ -295,11 +324,14 @@ final class AppModel: ObservableObject {
         let before = settings.addons
         if await account.syncAddons(), settings.addons == before {
             await reloadHome()
+        } else {
+            await syncStremioLibrary()
         }
     }
 
     func signOutOfStremio() {
         account.signOut()
+        librarySync.reset()
     }
 
     private func scheduleSearch(_ query: String) {

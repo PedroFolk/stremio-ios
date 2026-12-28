@@ -110,6 +110,9 @@ struct ProfileView: View {
             model.refreshProgress()
             model.refreshLibrary()
         }
+        .task {
+            await model.syncStremioLibrary()
+        }
     }
 
     private var header: some View {

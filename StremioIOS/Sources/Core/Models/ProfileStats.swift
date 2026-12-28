@@ -31,7 +31,7 @@ struct ProfileIdentity: Equatable {
         let local = trimmed.split(separator: "@").first.map(String.init) ?? ""
         return ProfileIdentity(
             name: name,
-            subtitle: "Stremio Account · Add-ons synced",
+            subtitle: "Stremio Account · Add-ons & Library synced",
             initials: initials(from: local.isEmpty ? name : local)
         )
     }

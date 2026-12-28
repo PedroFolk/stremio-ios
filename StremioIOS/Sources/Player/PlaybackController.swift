@@ -13,6 +13,10 @@ final class PlaybackController: ObservableObject {
         case failed(message: String, externalURL: URL?)
     }
 
+    /// Notified after each local progress save; `force` is true when playback stops, ends
+    /// or fails, so observers can bypass throttling and record the final position.
+    typealias ProgressSaveHandler = @MainActor (_ progress: WatchProgress, _ force: Bool) -> Void
+
     static let connectingMessage = "Connecting to peers..."
     static let vlcFailureMessage = "This stream couldn't be opened. Try another source."
 
@@ -36,6 +40,7 @@ final class PlaybackController: ObservableObject {
     private let torrentService: TorrentStreamServicing
     private let torrentLease: TorrentEngineLease
     private let subtitlePreference: SubtitlePreference?
+    private let onProgressSaved: ProgressSaveHandler?
     private var source: PlaybackSource?
     private var timeObserver: Any?
     private var statusObservation: NSKeyValueObservation?
@@ -52,7 +57,8 @@ final class PlaybackController: ObservableObject {
         privacy: PrivacySettings,
         credentials: ProxyCredentials? = nil,
         torrentService: TorrentStreamServicing = TorrentStreamService.shared,
-        subtitles: SubtitlePreference? = nil
+        subtitles: SubtitlePreference? = nil,
+        onProgressSaved: ProgressSaveHandler? = nil
     ) {
         self.request = request
         self.store = store
@@ -62,6 +68,7 @@ final class PlaybackController: ObservableObject {
         self.torrentService = torrentService
         self.torrentLease = TorrentEngineLease(service: torrentService)
         self.subtitlePreference = subtitles
+        self.onProgressSaved = onProgressSaved
         let isTorrent = request.stream.needsTorrentEngine
         self.isTorrent = isTorrent
         if !isTorrent {
@@ -88,7 +95,7 @@ final class PlaybackController: ObservableObject {
 
     func stop() {
         guard !isStopped else { return }
-        saveProgress()
+        saveProgress(isFinal: true)
         isStopped = true
         startTask?.cancel()
         startTask = nil
@@ -109,21 +116,22 @@ final class PlaybackController: ObservableObject {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    func saveProgress() {
+    func saveProgress(isFinal: Bool = false) {
         guard !isStopped, didPrepareItem else { return }
         switch engine {
         case .vlcKit?:
             guard let session = vlcSession, !session.isClosed else { return }
-            save(position: session.positionSeconds, duration: session.durationSeconds)
+            save(position: session.positionSeconds, duration: session.durationSeconds, isFinal: isFinal)
         case .avPlayer?, nil:
             guard let item = player.currentItem else { return }
-            save(position: player.currentTime().seconds, duration: item.duration.seconds)
+            save(position: player.currentTime().seconds, duration: item.duration.seconds, isFinal: isFinal)
         }
     }
 
-    private func save(position: Double, duration: Double) {
+    private func save(position: Double, duration: Double, isFinal: Bool) {
         guard let progress = request.watchProgress(positionSeconds: position, durationSeconds: duration) else { return }
         store.upsert(progress)
+        onProgressSaved?(progress, isFinal)
     }
 
     // MARK: - Torrent
@@ -233,7 +241,7 @@ final class PlaybackController: ObservableObject {
             failVLC()
         case .ended:
             if let session = vlcSession, didPrepareItem {
-                save(position: session.durationSeconds, duration: session.durationSeconds)
+                save(position: session.durationSeconds, duration: session.durationSeconds, isFinal: true)
             }
         }
     }
@@ -251,7 +259,7 @@ final class PlaybackController: ObservableObject {
     private func failVLC() {
         guard !isStopped else { return }
         if case .failed = state { return }
-        saveProgress()
+        saveProgress(isFinal: true)
         vlcSession?.close()
         torrentLease.end()
         state = .failed(message: PlaybackController.vlcFailureMessage, externalURL: isTorrent ? nil : source?.url)
@@ -283,7 +291,7 @@ final class PlaybackController: ObservableObject {
         notificationTokens.append(
             center.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.saveProgress()
+                    self?.saveProgress(isFinal: true)
                 }
             }
         )
@@ -320,7 +328,7 @@ final class PlaybackController: ObservableObject {
 
     private func fail(with error: Error?) {
         guard !isStopped else { return }
-        saveProgress()
+        saveProgress(isFinal: true)
         player.pause()
         let message = PlaybackErrorMessage.message(for: error)
         var externalURL: URL?
