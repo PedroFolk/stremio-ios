@@ -211,8 +211,8 @@ final class AppModel: ObservableObject {
         return live
     }
 
-    func rank(_ streams: [StreamSource]) -> SmartPlayResult {
-        SmartPlayEngine.rank(streams, rules: settings.smartPlayRules, privacy: settings.privacySettings)
+    func rank(_ streams: [StreamSource], livePeers: [String: Int] = [:]) -> SmartPlayResult {
+        SmartPlayEngine.rank(streams, rules: settings.smartPlayRules, privacy: settings.privacySettings, livePeers: livePeers)
     }
 
     func play(item: CatalogItem, stream: StreamSource, episode: Episode?) {

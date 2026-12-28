@@ -68,6 +68,9 @@ final class VLCPlaybackSession: NSObject, ObservableObject {
     private var hasStarted = false
     private var didReportReady = false
     private(set) var isClosed = false
+    private(set) var scalingMode: VideoScalingMode = .fit
+    /// Crop geometry last handed to VLC (nil = none), so layout passes don't re-set it needlessly.
+    private var appliedCropGeometry: String?
 
     init(url: URL, headers: [String: String], startAt: Double?) {
         super.init()
@@ -88,7 +91,19 @@ final class VLCPlaybackSession: NSObject, ObservableObject {
         guard !isClosed, drawableView !== view else { return }
         drawableView = view
         mediaPlayer.drawable = view
+        applyScaling()
         startIfReady()
+    }
+
+    func setScalingMode(_ mode: VideoScalingMode) {
+        guard !isClosed, mode != scalingMode else { return }
+        scalingMode = mode
+        applyScaling()
+    }
+
+    /// Called when the drawable's bounds change (rotation, safe-area or window changes).
+    func drawableDidLayout() {
+        applyScaling()
     }
 
     func play() {
@@ -148,6 +163,22 @@ final class VLCPlaybackSession: NSObject, ObservableObject {
         isPlaying = false
     }
 
+    /// Fit: no crop and the default aspect ratio. Fill: crop the decoded frame to the drawable's
+    /// aspect ratio so VLC's fit covers the whole view. `force` re-sends the crop, e.g. after VLC
+    /// (re)creates its video output.
+    private func applyScaling(force: Bool = false) {
+        guard !isClosed, let view = drawableView else { return }
+        let crop = VideoScalingGeometry.cropGeometry(mode: scalingMode, viewSize: view.bounds.size)
+        guard force || crop != appliedCropGeometry else { return }
+        appliedCropGeometry = crop
+        if let crop {
+            crop.withCString { mediaPlayer.videoCropGeometry = UnsafeMutablePointer(mutating: $0) }
+        } else {
+            mediaPlayer.videoCropGeometry = nil
+            mediaPlayer.videoAspectRatio = nil
+        }
+    }
+
     private func startIfReady() {
         guard wantsPlayback, !hasStarted, !isClosed, drawableView != nil else { return }
         hasStarted = true
@@ -177,6 +208,7 @@ final class VLCPlaybackSession: NSObject, ObservableObject {
         case .playing:
             isPlaying = true
             updateTimes()
+            applyScaling(force: scalingMode == .fill)
             reportReadyIfNeeded()
         case .paused:
             isPlaying = false

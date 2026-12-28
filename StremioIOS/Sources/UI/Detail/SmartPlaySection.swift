@@ -13,9 +13,19 @@ struct SmartPlaySection: View {
         phase != .loaded
     }
 
+    /// Quality badge of the recommended source plus its peer count, when known.
+    private var bestBadge: String? {
+        let parts = [result.bestBadge, result.bestRanked?.peerLabel].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     var body: some View {
         if !isLoading, result.best == nil {
-            NoSafeSourceView(reason: noSourceReason, onRetry: onRetry)
+            NoSafeSourceView(
+                reason: noSourceReason,
+                onRetry: onRetry,
+                onShowSources: result.ranked.isEmpty ? nil : onSwitch
+            )
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Button {
@@ -39,7 +49,7 @@ struct SmartPlaySection: View {
                 .accessibilityIdentifier("detail.smartPlay")
 
                 HStack(spacing: 10) {
-                    if let badge = result.bestBadge, !badge.isEmpty {
+                    if let badge = bestBadge {
                         Label(badge, systemImage: "sparkles")
                             .font(.footnote.weight(.medium))
                             .foregroundStyle(Theme.secondaryText)
@@ -63,6 +73,8 @@ struct SmartPlaySection: View {
 struct NoSafeSourceView: View {
     var reason: NoSourceReason = .noPlayable
     let onRetry: () -> Void
+    /// Shown when there are ranked sources the user can still pick by hand (e.g. all 0 peers).
+    var onShowSources: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -80,9 +92,16 @@ struct NoSafeSourceView: View {
                 .foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("detail.noSourceReason")
-            Button("Try again", action: onRetry)
-                .buttonStyle(GlassPillButtonStyle(horizontalPadding: 14, verticalPadding: 8))
-                .accessibilityIdentifier("detail.retry")
+            HStack(spacing: 10) {
+                Button("Try again", action: onRetry)
+                    .buttonStyle(GlassPillButtonStyle(horizontalPadding: 14, verticalPadding: 8))
+                    .accessibilityIdentifier("detail.retry")
+                if let onShowSources {
+                    Button("Show sources", action: onShowSources)
+                        .buttonStyle(GlassPillButtonStyle(horizontalPadding: 14, verticalPadding: 8))
+                        .accessibilityIdentifier("detail.switchSource")
+                }
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

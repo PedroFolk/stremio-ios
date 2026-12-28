@@ -35,13 +35,16 @@ final class PlayerContainerViewController: UIViewController, AVPlayerViewControl
     private var isTornDown = false
     private var didClose = false
     private var presentAttempts = 0
+    private let scalingButton = UIButton(type: .system)
+    private static let scalingButtonSize: CGFloat = 40
 
     init(player: AVPlayer) {
         super.init(nibName: nil, bundle: nil)
         playerController.player = player
         playerController.showsPlaybackControls = true
         playerController.allowsPictureInPicturePlayback = false
-        playerController.videoGravity = .resizeAspect
+        // Same persisted Fit/Fill preference as the VLC player's toggle.
+        playerController.videoGravity = VideoScalingMode.stored().videoGravity
         playerController.modalPresentationStyle = .overFullScreen
         playerController.delegate = self
     }
@@ -64,6 +67,7 @@ final class PlayerContainerViewController: UIViewController, AVPlayerViewControl
             }
             overlay.addSubview(observer)
         }
+        installScalingButton()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -101,6 +105,7 @@ final class PlayerContainerViewController: UIViewController, AVPlayerViewControl
         present(playerController, animated: false) { [weak self] in
             self?.isPresenting = false
             self?.hasPresented = true
+            self?.bringScalingButtonToFront()
         }
         if playerController.presentingViewController == nil {
             isPresenting = false
@@ -122,7 +127,61 @@ final class PlayerContainerViewController: UIViewController, AVPlayerViewControl
         playerController.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(playerController.view)
         playerController.didMove(toParent: self)
+        bringScalingButtonToFront()
         onPresentationFailed?()
+    }
+
+    // MARK: - Fit / Fill toggle
+
+    /// AVPlayerViewController's `contentOverlayView` sits below its controls and gets no touches,
+    /// so the toggle lives on the player's own view, above AVKit's subviews. It is small and sits
+    /// on the trailing edge below AVKit's top bar, so it doesn't cover AVKit's controls.
+    private func installScalingButton() {
+        let button = scalingButton
+        var config = UIButton.Configuration.plain()
+        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .body, scale: .default)
+            .applying(UIImage.SymbolConfiguration(weight: .semibold))
+        config.baseForegroundColor = .white
+        config.contentInsets = .zero
+        config.cornerStyle = .capsule
+        config.background.customView = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+        config.background.strokeColor = UIColor.white.withAlphaComponent(0.25)
+        config.background.strokeWidth = 0.5
+        button.configuration = config
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.accessibilityIdentifier = "player.av.scaling"
+        button.addTarget(self, action: #selector(toggleScaling), for: .touchUpInside)
+
+        let host = playerController.view!
+        host.addSubview(button)
+        let guide = host.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            button.widthAnchor.constraint(equalToConstant: Self.scalingButtonSize),
+            button.heightAnchor.constraint(equalToConstant: Self.scalingButtonSize),
+            button.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -16),
+            button.topAnchor.constraint(equalTo: guide.topAnchor, constant: 64),
+        ])
+        updateScalingButton(for: VideoScalingMode.stored())
+    }
+
+    /// AVKit may add its control views after `viewDidLoad`; keep the toggle above them.
+    private func bringScalingButtonToFront() {
+        guard scalingButton.superview === playerController.view else { return }
+        playerController.view.bringSubviewToFront(scalingButton)
+    }
+
+    @objc private func toggleScaling() {
+        // Start from what's on screen: AVKit's own pinch / double-tap zoom can change it too.
+        let current: VideoScalingMode = playerController.videoGravity == .resizeAspectFill ? .fill : .fit
+        let mode = current.toggled
+        UserDefaults.standard.set(mode.rawValue, forKey: VideoScalingMode.storageKey)
+        playerController.videoGravity = mode.videoGravity
+        updateScalingButton(for: mode)
+    }
+
+    private func updateScalingButton(for mode: VideoScalingMode) {
+        scalingButton.configuration?.image = UIImage(systemName: mode.toggleSystemImage)
+        scalingButton.accessibilityLabel = mode.toggleAccessibilityLabel
     }
 
     private func close() {
@@ -157,5 +216,11 @@ final class WindowObserverView: UIView {
         } else if hasBeenInWindow {
             onLeaveWindow?()
         }
+    }
+}
+
+extension VideoScalingMode {
+    var videoGravity: AVLayerVideoGravity {
+        self == .fill ? .resizeAspectFill : .resizeAspect
     }
 }

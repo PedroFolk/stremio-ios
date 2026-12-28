@@ -12,10 +12,16 @@ enum NoSourceReason: Equatable {
     case externalOnly
     /// Streams were returned but none is playable here.
     case noPlayable
+    /// Only torrent sources were playable, and every one of them has 0 peers.
+    case noActivePeers
 
-    /// Returns the reason for an empty Smart Play result. Call only when the ranked result is empty.
-    static func evaluate(streams: [StreamSource], privacy: PrivacySettings) -> NoSourceReason {
+    /// Returns the reason Smart Play has no recommendation. Call only when `best` is nil; pass the
+    /// ranked list so "every playable source has 0 peers" can be told apart from the filters.
+    static func evaluate(streams: [StreamSource], privacy: PrivacySettings, ranked: [RankedStream] = []) -> NoSourceReason {
         guard !streams.isEmpty else { return .noStreams }
+        if !ranked.isEmpty, ranked.allSatisfy({ $0.peerHealth == .noPeers }) {
+            return .noActivePeers
+        }
         if privacy.blockP2P, streams.contains(where: \.isP2P) {
             return .p2pBlocked
         }
@@ -38,6 +44,8 @@ enum NoSourceReason: Equatable {
             return "Only external links found"
         case .noPlayable:
             return "No playable source found"
+        case .noActivePeers:
+            return "No sources with active peers"
         }
     }
 
@@ -53,6 +61,8 @@ enum NoSourceReason: Equatable {
             return "Your add-ons only returned links that open in an external app, so there is nothing to play here."
         case .noPlayable:
             return "None of the sources from your add-ons can be played in this app. Try another episode or add an add-on."
+        case .noActivePeers:
+            return "Every torrent source found has 0 peers right now, so none is recommended. Try again later or pick one from the list anyway."
         }
     }
 

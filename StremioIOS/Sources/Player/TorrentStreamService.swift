@@ -145,6 +145,79 @@ extension StreamSource {
     }
 }
 
+// MARK: - Peer scrape
+
+/// A batch of torrent info hashes to scrape for live seeder counts. Built from the same privacy
+/// rules as playback: nil when Zero-P2P is on, and the optional SOCKS5 proxy is reused as is.
+struct PeerScrapeRequest: Equatable {
+    static let maxHashes = 30
+    static let timeoutMilliseconds = 2500
+
+    var infoHashes: [String]
+    var trackers: [String]
+    var proxyHost: String
+    var proxyPort: Int
+    var proxyUser: String
+    var proxyPass: String
+
+    /// Takes torrent-only streams (`needsTorrentEngine`) in the given order, up to `maxHashes`
+    /// unique info hashes, and the union of their trackers.
+    static func make(streams: [StreamSource], privacy: PrivacySettings, credentials: ProxyCredentials?) -> PeerScrapeRequest? {
+        guard !privacy.blockP2P else { return nil }
+        var hashes: [String] = []
+        var trackers: [String] = []
+        var seenHashes = Set<String>()
+        var seenTrackers = Set<String>()
+        var proxy: TorrentStreamRequest?
+        for stream in streams where stream.needsTorrentEngine && hashes.count < maxHashes {
+            guard let request = try? TorrentStreamRequest.make(stream: stream, privacy: privacy, credentials: credentials),
+                  seenHashes.insert(LivePeerCounts.key(request.infoHash)).inserted else { continue }
+            hashes.append(request.infoHash)
+            trackers += request.trackers.filter { seenTrackers.insert($0).inserted }
+            proxy = proxy ?? request
+        }
+        guard let proxy, !hashes.isEmpty else { return nil }
+        return PeerScrapeRequest(
+            infoHashes: hashes,
+            trackers: trackers,
+            proxyHost: proxy.proxyHost,
+            proxyPort: proxy.proxyPort,
+            proxyUser: proxy.proxyUser,
+            proxyPass: proxy.proxyPass
+        )
+    }
+
+    /// Splits the request into smaller batches (same trackers and proxy) so results can arrive progressively.
+    func chunked(by size: Int) -> [PeerScrapeRequest] {
+        stride(from: 0, to: infoHashes.count, by: max(size, 1)).map { start in
+            var chunk = self
+            chunk.infoHashes = Array(infoHashes[start..<min(start + max(size, 1), infoHashes.count)])
+            return chunk
+        }
+    }
+}
+
+extension PeerScrapeRequest: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    var description: String {
+        let proxy = proxyHost.isEmpty ? "direct" : "socks5 \(proxyHost):\(proxyPort)"
+        return "PeerScrapeRequest(hashes: \(infoHashes.count), trackers: \(trackers.count), proxy: \(proxy))"
+    }
+
+    var debugDescription: String {
+        description
+    }
+
+    var customMirror: Mirror {
+        Mirror(self, children: ["description": description], displayStyle: .struct)
+    }
+}
+
+/// Fetches live seeder counts without touching the playback session. Stubbed in tests.
+protocol PeerScraping: AnyObject {
+    /// Seeders per lowercase info hash, only for hashes some tracker knew. Never throws.
+    func scrapePeers(_ request: PeerScrapeRequest) async -> [String: Int]
+}
+
 // MARK: - Service
 
 protocol TorrentStreamServicing: AnyObject {
@@ -160,7 +233,7 @@ protocol TorrentStreamServicing: AnyObject {
 ///   interrupts an in-flight start. A start requested after `stop` waits for that stop to finish
 ///   first, and a start requested before `stop` that has not begun yet is dropped.
 /// - Cancelling the task awaiting `start` stops the engine (unless a newer start superseded it).
-final class TorrentStreamService: TorrentStreamServicing {
+final class TorrentStreamService: TorrentStreamServicing, PeerScraping {
     static let shared = TorrentStreamService()
 
     private let startQueue = DispatchQueue(label: "com.pedrofolk.stremioios.torrent.start", qos: .userInitiated)
@@ -202,6 +275,17 @@ final class TorrentStreamService: TorrentStreamServicing {
             }
         } onCancel: { [weak self] in
             self?.cancelStart(startID)
+        }
+    }
+
+    /// Runs the blocking tracker scrape off the main thread. Independent of start/stop, and
+    /// bounded by the engine's own timeout (`PeerScrapeRequest.timeoutMilliseconds`).
+    func scrapePeers(_ request: PeerScrapeRequest) async -> [String: Int] {
+        guard TorrentStreamService.isEngineAvailable, !request.infoHashes.isEmpty else { return [:] }
+        return await withCheckedContinuation { (continuation: CheckedContinuation<[String: Int], Never>) in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(returning: LivePeerCounts.decode(TorrentStreamService.engineScrape(request)))
+            }
         }
     }
 
@@ -276,6 +360,23 @@ final class TorrentStreamService: TorrentStreamServicing {
         return result
         #else
         throw TorrentStreamError.engineUnavailable
+        #endif
+    }
+
+    /// Blocking. Must not be called on the main thread. Returns the engine's JSON.
+    private static func engineScrape(_ request: PeerScrapeRequest) -> String {
+        #if canImport(TorrentEngine)
+        return TorrentEngineScrapePeers(
+            request.infoHashes.joined(separator: ","),
+            request.trackers.joined(separator: ","),
+            request.proxyHost,
+            request.proxyPort,
+            request.proxyUser,
+            request.proxyPass,
+            PeerScrapeRequest.timeoutMilliseconds
+        )
+        #else
+        return "{}"
         #endif
     }
 
