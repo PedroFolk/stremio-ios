@@ -35,7 +35,7 @@ final class OrientationLockTests: XCTestCase {
         lock.restore()
         XCTAssertEqual(lock.mode, .free)
         XCTAssertEqual(lock.mask, .allButUpsideDown)
-        XCTAssertEqual(requests, [.landscape, .portrait])
+        XCTAssertEqual(requests, [.landscape, .allButUpsideDown])
     }
 
     func testLockAndRestoreAreIdempotent() {
@@ -49,7 +49,7 @@ final class OrientationLockTests: XCTestCase {
 
         lock.restore()
         lock.restore()
-        XCTAssertEqual(requests, [.landscape, .portrait])
+        XCTAssertEqual(requests, [.landscape, .allButUpsideDown])
         XCTAssertEqual(lock.mask, .allButUpsideDown)
     }
 
@@ -57,7 +57,8 @@ final class OrientationLockTests: XCTestCase {
         XCTAssertEqual(OrientationLock.mask(for: .free, defaultMask: .all), .all)
         XCTAssertEqual(OrientationLock.mask(for: .landscape, defaultMask: .all), .landscape)
         XCTAssertEqual(OrientationLock.requestedOrientations(for: .landscape, defaultMask: .all), .landscape)
-        XCTAssertEqual(OrientationLock.requestedOrientations(for: .free, defaultMask: .allButUpsideDown), .portrait)
+        XCTAssertEqual(OrientationLock.requestedOrientations(for: .free, defaultMask: .allButUpsideDown), .allButUpsideDown)
+        XCTAssertEqual(OrientationLock.requestedOrientations(for: .free, defaultMask: .all), .all)
         XCTAssertEqual(OrientationLock.requestedOrientations(for: .free, defaultMask: .landscapeLeft), .landscapeLeft)
     }
 

@@ -135,6 +135,9 @@ final class PlayerContainerViewController: UIViewController, AVPlayerViewControl
         _ playerViewController: AVPlayerViewController,
         willEndFullScreenPresentationWithAnimationCoordinator coordinator: UIViewControllerTransitionCoordinator
     ) {
+        // In the inline fallback the player is embedded as a child; exiting AVKit's own
+        // fullscreen there just returns to the inline view and must not close the player.
+        guard playerController.parent !== self else { return }
         coordinator.animate(alongsideTransition: nil) { [weak self] context in
             guard !context.isCancelled else { return }
             self?.close()

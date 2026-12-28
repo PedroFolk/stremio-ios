@@ -65,7 +65,7 @@ final class SearchAggregationTests: XCTestCase {
         {"metas": [
           {"id": "open:bbb", "type": "movie", "name": "Big Buck Bunny"},
           {"id": "open:sintel", "type": "movie", "name": "Sintel"},
-          {"id": "open:amelie", "type": "movie", "name": "Amélie Bunnies"}
+          {"id": "open:amelie", "type": "movie", "name": "Amélie Bunny"}
         ]}
         """)
         StubURLProtocol.stub("https://openmovies.test/catalog/channel/shorts.json", json: """
