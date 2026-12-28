@@ -73,6 +73,9 @@ struct TitleDetailView: View {
         .task {
             await detail.load()
         }
+        .onDisappear {
+            detail.cancelPeerScrape()
+        }
     }
 
     private var backdrop: some View {

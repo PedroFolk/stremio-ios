@@ -21,7 +21,7 @@ struct SourceSheet: View {
                         .accessibilityIdentifier("source.row.\(entry.id)")
                     }
                 } footer: {
-                    Text("Ranked by your Smart Play rule. Sources blocked by HTTPS-only or Zero-P2P are hidden.")
+                    Text("Ranked by peer health, then your Smart Play rule. Torrents with 0 peers are never recommended. Sources blocked by HTTPS-only or Zero-P2P are hidden.")
                         .foregroundStyle(Theme.secondaryText)
                 }
             }
@@ -72,17 +72,34 @@ struct SourceRow: View {
                 }
             }
             Spacer(minLength: 8)
-            if isBest {
-                Text("Best")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(Theme.onPrimary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Theme.primary, in: Capsule())
+            VStack(alignment: .trailing, spacing: 6) {
+                if isBest {
+                    Text("Recommended")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Theme.onPrimary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Theme.primary, in: Capsule())
+                        .accessibilityIdentifier("source.recommended")
+                }
+                if let peers = entry.peerLabel {
+                    Text(peers)
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(hasNoPeers ? Theme.warning : .white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.white.opacity(0.1), in: Capsule())
+                        .accessibilityIdentifier("source.peers")
+                }
             }
         }
         .padding(.vertical, 4)
+        .opacity(hasNoPeers ? 0.45 : 1)
         .contentShape(Rectangle())
+    }
+
+    private var hasNoPeers: Bool {
+        entry.peerHealth == .noPeers
     }
 }
 

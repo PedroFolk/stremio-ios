@@ -17,19 +17,27 @@ final class TitleDetailModel: ObservableObject {
     @Published private(set) var streams: [StreamSource] = []
     @Published private(set) var result: SmartPlayResult = .empty
     @Published private(set) var phase: StreamPhase = .idle
+    /// Live tracker seeder counts for the current streams, keyed by lowercase info hash.
+    @Published private(set) var livePeers: [String: Int] = [:]
+
+    /// Hashes per scrape call, so the top candidates' counts arrive first.
+    static let scrapeChunkSize = 10
 
     private let app: AppModel
+    private let peerScraper: PeerScraping
     private var streamTask: Task<Void, Never>?
+    private var scrapeTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
 
-    init(item: CatalogItem, app: AppModel) {
+    init(item: CatalogItem, app: AppModel, peerScraper: PeerScraping = TorrentStreamService.shared) {
         self.item = item
         self.app = app
+        self.peerScraper = peerScraper
         app.settings.$smartPlayRules
             .combineLatest(app.settings.$privacySettings)
             .sink { [weak self] rules, privacy in
                 guard let self else { return }
-                self.result = SmartPlayEngine.rank(self.streams, rules: rules, privacy: privacy)
+                self.result = SmartPlayEngine.rank(self.streams, rules: rules, privacy: privacy, livePeers: self.livePeers)
             }
             .store(in: &cancellables)
     }
@@ -55,7 +63,7 @@ final class TitleDetailModel: ObservableObject {
 
     /// Explains an empty Smart Play result for the current streams and privacy rules.
     var noSourceReason: NoSourceReason {
-        NoSourceReason.evaluate(streams: streams, privacy: app.settings.privacySettings)
+        NoSourceReason.evaluate(streams: streams, privacy: app.settings.privacySettings, ranked: result.ranked)
     }
 
     var progress: WatchProgress? {
@@ -140,18 +148,53 @@ final class TitleDetailModel: ObservableObject {
         app.play(item: displayItem, stream: stream, episode: isSeries ? selectedEpisode : nil)
     }
 
+    /// Stops any in-flight live peer check (e.g. when the detail screen goes away).
+    func cancelPeerScrape() {
+        scrapeTask?.cancel()
+        scrapeTask = nil
+    }
+
     private func loadStreams(videoID: String) async {
+        cancelPeerScrape()
         phase = .loading
         streams = []
+        livePeers = [:]
         rerank()
         let found = await app.streams(for: item, videoID: videoID)
         guard !Task.isCancelled else { return }
         streams = found
         rerank()
         phase = .loaded
+        startPeerScrape()
+    }
+
+    /// Asks trackers for live seeder counts of the top torrent candidates, off the main thread,
+    /// and re-ranks as each batch answers. Skipped under Zero-P2P; uses the SOCKS5 proxy if set.
+    private func startPeerScrape() {
+        guard !app.isUITesting else { return }
+        let request = PeerScrapeRequest.make(
+            streams: result.ranked.map(\.stream),
+            privacy: app.settings.privacySettings,
+            credentials: app.settings.proxyCredentials
+        )
+        guard let request else { return }
+        let scraper = peerScraper
+        scrapeTask = Task { [weak self] in
+            await withTaskGroup(of: [String: Int].self) { group in
+                for chunk in request.chunked(by: TitleDetailModel.scrapeChunkSize) {
+                    group.addTask { await scraper.scrapePeers(chunk) }
+                }
+                for await counts in group {
+                    guard !Task.isCancelled, let self else { return }
+                    guard !counts.isEmpty else { continue }
+                    self.livePeers.merge(counts) { _, live in live }
+                    self.rerank()
+                }
+            }
+        }
     }
 
     private func rerank() {
-        result = app.rank(streams)
+        result = app.rank(streams, livePeers: livePeers)
     }
 }

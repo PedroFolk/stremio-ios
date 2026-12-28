@@ -47,12 +47,14 @@ final class SmartPlayEngineTests: XCTestCase {
         let blocked = SmartPlayEngine.rank(input, rules: rules(.maxQuality), privacy: PrivacySettings(enforceHTTPS: true, blockP2P: true))
         XCTAssertEqual(blocked.ranked.map(\.stream), [direct])
 
+        // Peer health ranks first: the torrent-only source has no seeder info ("unknown"), so it
+        // now sits below the direct sources, which don't depend on peers.
         let allowed = SmartPlayEngine.rank(input, rules: rules(.maxQuality), privacy: PrivacySettings(enforceHTTPS: true, blockP2P: false))
-        XCTAssertEqual(allowed.ranked.map(\.stream), [hybrid, torrentOnly, direct])
+        XCTAssertEqual(allowed.ranked.map(\.stream), [hybrid, direct, torrentOnly])
         XCTAssertFalse(allowed.ranked.map(\.stream).contains(magnet))
 
         let relaxed = SmartPlayEngine.rank(input, rules: rules(.maxQuality), privacy: PrivacySettings(enforceHTTPS: false, blockP2P: false))
-        XCTAssertEqual(relaxed.ranked.map(\.stream), [hybrid, torrentOnly, direct])
+        XCTAssertEqual(relaxed.ranked.map(\.stream), [hybrid, direct, torrentOnly])
     }
 
     func testHTTPSOnlyFilter() {

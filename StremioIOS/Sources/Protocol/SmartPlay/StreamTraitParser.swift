@@ -34,7 +34,15 @@ enum StreamTraitParser {
     private static let debridPattern = pattern(before + "(rd|ad|pm|tb|dl|ed|oc)\\+")
     private static let cachedWordPattern = token("cached")
     private static let sizePattern = pattern("(?<![\\d.,])(\\d+(?:[.,]\\d+)?)\\s*(tib|tb|gib|gb|mib|mb|kib|kb)" + after)
-    private static let seedersPattern = pattern("(?:👤\\s*|" + before + "seed(?:er)?s?\\s*[:=]?\\s*)(\\d+)")
+    /// A peer count: up to 7 digits, not part of a decimal (sizes) and not followed by a size unit.
+    private static let peerNumber = "(\\d{1,7})(?!\\d|[.,]\\d)(?!\\s*(?:[kmgt]i?b)(?![\\p{L}]))"
+    /// Tried in order: emoji prefix ("👤 142", "👥 142", "🌱 142"), label prefix ("Seeders: 142",
+    /// "seeds 7", "Peers: 5", "S: 142"), then a count followed by a label ("142 seeds", "12 peers").
+    private static let seedersPatterns: [NSRegularExpression] = [
+        pattern("(?:👤|👥|🌱)\\s*" + peerNumber),
+        pattern(before + "(?:(?:seeders?|seeds?|peers?)\\s*[:=]?|s\\s*:)\\s*" + peerNumber),
+        pattern("(?<![\\d.,])" + peerNumber + "\\s*(?:seeders?|seeds?|peers?)" + after)
+    ]
     private static let portuguesePattern = token("pt[-_ .]?br|dublado|dual[ ._-]?[aá]udio|portugu[eê]se?|brazilian")
     private static let englishPattern = token("english|eng")
     private static let multiPattern = token("multi")
@@ -102,8 +110,14 @@ enum StreamTraitParser {
         return Int64(bytes)
     }
 
+    /// Seeder/peer count reported by the add-on: nil when unknown, 0 when it reports none.
     static func seeders(in text: String) -> Int? {
-        firstCapture(seedersPattern, text).flatMap { Int($0) }
+        for regex in seedersPatterns {
+            if let value = firstCapture(regex, text).flatMap({ Int($0) }) {
+                return value
+            }
+        }
+        return nil
     }
 
     static func languages(in text: String) -> [String] {

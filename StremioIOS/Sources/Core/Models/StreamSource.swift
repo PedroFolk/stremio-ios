@@ -27,6 +27,8 @@ struct StreamBehaviorHints: Codable, Hashable {
     var videoHash: String?
     var notWebReady: Bool?
     var proxyHeaders: StreamProxyHeaders?
+    /// Not part of the Stremio spec; read only if an add-on happens to send it.
+    var seeders: Int?
 
     init(
         bingeGroup: String? = nil,
@@ -34,7 +36,8 @@ struct StreamBehaviorHints: Codable, Hashable {
         videoSize: Int64? = nil,
         videoHash: String? = nil,
         notWebReady: Bool? = nil,
-        proxyHeaders: StreamProxyHeaders? = nil
+        proxyHeaders: StreamProxyHeaders? = nil,
+        seeders: Int? = nil
     ) {
         self.bingeGroup = bingeGroup
         self.filename = filename
@@ -42,10 +45,11 @@ struct StreamBehaviorHints: Codable, Hashable {
         self.videoHash = videoHash
         self.notWebReady = notWebReady
         self.proxyHeaders = proxyHeaders
+        self.seeders = seeders
     }
 
     enum CodingKeys: String, CodingKey {
-        case bingeGroup, filename, videoSize, videoHash, notWebReady, proxyHeaders
+        case bingeGroup, filename, videoSize, videoHash, notWebReady, proxyHeaders, seeders
     }
 
     init(from decoder: Decoder) throws {
@@ -56,6 +60,7 @@ struct StreamBehaviorHints: Codable, Hashable {
         videoHash = container.lossyString(forKey: .videoHash)
         notWebReady = container.lossyBool(forKey: .notWebReady)
         proxyHeaders = container.lossy(StreamProxyHeaders.self, forKey: .proxyHeaders)
+        seeders = container.lossyInt(forKey: .seeders).flatMap { $0 >= 0 ? $0 : nil }
     }
 }
 

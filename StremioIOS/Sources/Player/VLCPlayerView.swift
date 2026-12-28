@@ -1,20 +1,47 @@
 import SwiftUI
 import UIKit
 
-/// The UIView VLC renders into.
+/// The view VLC renders into. It always fills its container, keeps VLC's own video subviews
+/// sized to it, and reports bounds changes so the scaling mode can be re-applied.
+final class VLCDrawableView: UIView {
+    var onBoundsChange: (@MainActor () -> Void)?
+
+    private var lastBoundsSize: CGSize = .zero
+
+    override func didAddSubview(_ subview: UIView) {
+        super.didAddSubview(subview)
+        subview.frame = bounds
+        subview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.size != lastBoundsSize else { return }
+        lastBoundsSize = bounds.size
+        onBoundsChange?()
+    }
+}
+
 struct VLCVideoSurface: UIViewRepresentable {
     let session: VLCPlaybackSession
 
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
+    func makeUIView(context: Context) -> VLCDrawableView {
+        let view = VLCDrawableView()
         view.backgroundColor = .black
         view.clipsToBounds = true
         view.isUserInteractionEnabled = false
-        session.attach(view)
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        connect(view)
         return view
     }
 
-    func updateUIView(_ view: UIView, context: Context) {
+    func updateUIView(_ view: VLCDrawableView, context: Context) {
+        connect(view)
+    }
+
+    private func connect(_ view: VLCDrawableView) {
+        let session = self.session
+        view.onBoundsChange = { [weak session] in session?.drawableDidLayout() }
         session.attach(view)
     }
 }
@@ -30,6 +57,8 @@ struct VLCPlayerView: View {
     @State private var interaction = 0
     @State private var isScrubbing = false
     @State private var scrubPosition: Double = 0
+    @State private var trackPicker: TrackPickerKind?
+    @AppStorage(VideoScalingMode.storageKey) private var scalingMode: VideoScalingMode = .fit
 
     static let autoHideDelay: Duration = .seconds(3)
 
@@ -61,6 +90,16 @@ struct VLCPlayerView: View {
                 controls
                     .transition(.opacity)
             }
+            if let trackPicker {
+                trackPickerOverlay(trackPicker)
+                    .transition(.opacity)
+            }
+        }
+        .onAppear {
+            session.setScalingMode(scalingMode)
+        }
+        .onChange(of: scalingMode) { _, mode in
+            session.setScalingMode(mode)
         }
         .task(id: interaction) {
             await autoHideControls()
@@ -128,23 +167,21 @@ struct VLCPlayerView: View {
 
             Spacer(minLength: 8)
 
+            Button {
+                scalingMode = scalingMode.toggled
+                registerInteraction()
+            } label: {
+                Image(systemName: scalingMode.toggleSystemImage)
+            }
+            .buttonStyle(.glassCircle)
+            .accessibilityLabel(scalingMode.toggleAccessibilityLabel)
+            .accessibilityIdentifier("player.vlc.scaling")
+
             if session.audioTracks.count > 1 {
-                trackMenu(
-                    systemImage: "speaker.wave.2.fill",
-                    label: "Audio track",
-                    identifier: "player.vlc.audio",
-                    tracks: session.audioTracks,
-                    selected: session.selectedAudioTrack
-                ) { session.selectAudioTrack($0) }
+                trackButton(.audio)
             }
             if session.subtitleTracks.count > 1 {
-                trackMenu(
-                    systemImage: "captions.bubble.fill",
-                    label: "Subtitles",
-                    identifier: "player.vlc.subtitles",
-                    tracks: session.subtitleTracks,
-                    selected: session.selectedSubtitleTrack
-                ) { session.selectSubtitleTrack($0) }
+                trackButton(.subtitles)
             }
         }
     }
@@ -182,37 +219,39 @@ struct VLCPlayerView: View {
         .foregroundStyle(.white)
     }
 
-    private func trackMenu(
-        systemImage: String,
-        label: String,
-        identifier: String,
-        tracks: [VLCTrack],
-        selected: Int32,
-        select: @escaping (Int32) -> Void
-    ) -> some View {
-        Menu {
-            ForEach(tracks) { track in
-                Button {
-                    select(track.id)
-                    registerInteraction()
-                } label: {
-                    if track.id == selected {
-                        Label(track.name, systemImage: "checkmark")
-                    } else {
-                        Text(track.name)
-                    }
-                }
-            }
+    private func trackButton(_ kind: TrackPickerKind) -> some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.2)) { trackPicker = kind }
         } label: {
-            Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: 40, height: 40)
-                .contentShape(Circle())
-                .liquidGlass(in: Circle())
+            Image(systemName: kind.systemImage)
         }
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(identifier)
+        .buttonStyle(.glassCircle)
+        .accessibilityLabel(kind.title)
+        .accessibilityIdentifier(kind.identifier)
+    }
+
+    private func trackPickerOverlay(_ kind: TrackPickerKind) -> some View {
+        let isAudio = kind == .audio
+        return TrackPickerOverlay(
+            title: kind.title,
+            tracks: isAudio ? session.audioTracks : session.subtitleTracks,
+            selected: isAudio ? session.selectedAudioTrack : session.selectedSubtitleTrack,
+            identifier: kind.identifier,
+            onSelect: { id in
+                if isAudio {
+                    session.selectAudioTrack(id)
+                } else {
+                    session.selectSubtitleTrack(id)
+                }
+                closeTrackPicker()
+            },
+            onDismiss: closeTrackPicker
+        )
+    }
+
+    private func closeTrackPicker() {
+        withAnimation(.easeOut(duration: 0.2)) { trackPicker = nil }
+        registerInteraction()
     }
 
     private func toggleControls() {
@@ -234,7 +273,7 @@ struct VLCPlayerView: View {
 
     private func autoHideControls() async {
         try? await Task.sleep(for: VLCPlayerView.autoHideDelay)
-        guard !Task.isCancelled, controlsVisible, session.isPlaying, !isScrubbing, !isLoading else { return }
+        guard !Task.isCancelled, controlsVisible, trackPicker == nil, session.isPlaying, !isScrubbing, !isLoading else { return }
         withAnimation(.easeOut(duration: 0.3)) { controlsVisible = false }
     }
 }

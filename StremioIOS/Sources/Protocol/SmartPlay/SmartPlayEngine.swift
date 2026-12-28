@@ -3,12 +3,24 @@ import Foundation
 enum SmartPlayEngine {
     static let defaultBalancedMaxSizeGB: Double = 15
 
-    static func rank(_ streams: [StreamSource], rules: SmartPlayRules, privacy: PrivacySettings) -> SmartPlayResult {
+    /// Ranks playable streams: torrent peer health first (healthy > low > unknown > 0 peers, with
+    /// direct/debrid sources counted as healthy), then the Smart Play preset. `livePeers` holds
+    /// live tracker seeder counts keyed by lowercase info hash; they override add-on counts.
+    /// A torrent with 0 peers is never returned as `best`.
+    static func rank(
+        _ streams: [StreamSource],
+        rules: SmartPlayRules,
+        privacy: PrivacySettings,
+        livePeers: [String: Int] = [:]
+    ) -> SmartPlayResult {
         let candidates = filter(streams, privacy: privacy).enumerated().map { index, stream in
-            Candidate(index: index, stream: stream, traits: StreamTraits(stream: stream))
+            Candidate(index: index, stream: stream, traits: traits(for: stream, livePeers: livePeers))
         }
         guard !candidates.isEmpty else { return .empty }
-        let keyed = candidates.map { ($0, sortKeys(for: $0.traits, rules: rules)) }
+        let keyed = candidates.map { candidate -> (Candidate, [Double]) in
+            let health = PeerHealth(seeders: candidate.traits.seeders, requiresPeers: candidate.stream.needsTorrentEngine)
+            return (candidate, [Double(health.rankKey)] + sortKeys(for: candidate.traits, rules: rules))
+        }
         let sorted = keyed.sorted { lhs, rhs in
             if let order = compare(lhs.1, rhs.1) {
                 return order
@@ -19,7 +31,18 @@ enum SmartPlayEngine {
         let ranked = sorted.enumerated().map { position, entry in
             RankedStream(stream: entry.0.stream, traits: entry.0.traits, score: (count - Double(position)) / count)
         }
-        return SmartPlayResult(best: ranked.first?.stream, ranked: ranked)
+        let best = ranked.first.flatMap { $0.peerHealth.isRecommendable ? $0.stream : nil }
+        return SmartPlayResult(best: best, ranked: ranked)
+    }
+
+    /// Stream traits with the effective seeder count: the live count for torrent-only sources when
+    /// trackers answered, otherwise what the add-on reported.
+    static func traits(for stream: StreamSource, livePeers: [String: Int]) -> StreamTraits {
+        var traits = StreamTraits(stream: stream)
+        if stream.needsTorrentEngine, let infoHash = stream.infoHash, let live = livePeers[LivePeerCounts.key(infoHash)] {
+            traits.seeders = live
+        }
+        return traits
     }
 
     static func filter(_ streams: [StreamSource], privacy: PrivacySettings) -> [StreamSource] {

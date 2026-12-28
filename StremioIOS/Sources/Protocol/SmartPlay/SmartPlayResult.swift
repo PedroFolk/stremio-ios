@@ -12,6 +12,7 @@ struct RankedStream: Hashable, Identifiable {
     let seeders: Int?
     let languages: [String]
     let badge: String
+    let peerHealth: PeerHealth
 
     init(stream: StreamSource, traits: StreamTraits, score: Double) {
         self.stream = stream
@@ -24,6 +25,7 @@ struct RankedStream: Hashable, Identifiable {
         sizeBytes = traits.sizeBytes
         seeders = traits.seeders
         languages = traits.languages
+        peerHealth = PeerHealth(seeders: traits.seeders, requiresPeers: stream.needsTorrentEngine)
         let traitBadge = traits.badge
         badge = traitBadge.isEmpty ? (stream.addonName ?? "") : traitBadge
     }
@@ -34,6 +36,15 @@ struct RankedStream: Hashable, Identifiable {
 
     var isCached: Bool {
         cachedTag != nil
+    }
+
+    /// "👤 142 peers" / "0 peers" for torrent sources with a known count; nil otherwise.
+    var peerLabel: String? {
+        guard peerHealth.requiresPeers, let seeders else { return nil }
+        if seeders <= 0 {
+            return "0 peers"
+        }
+        return "👤 \(seeders) \(seeders == 1 ? "peer" : "peers")"
     }
 }
 
@@ -48,11 +59,13 @@ struct SmartPlayResult: Hashable {
         self.ranked = ranked
     }
 
+    /// The ranked entry for `best`; nil when nothing is recommended (e.g. only 0-peer torrents).
     var bestRanked: RankedStream? {
-        ranked.first
+        guard let best else { return nil }
+        return ranked.first { $0.id == best.id }
     }
 
     var bestBadge: String? {
-        ranked.first?.badge
+        bestRanked?.badge
     }
 }

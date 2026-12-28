@@ -52,7 +52,7 @@ struct StreamTraits: Hashable {
             isRemux: StreamTraitParser.isRemux(text),
             cachedTag: StreamTraitParser.cachedTag(in: text),
             sizeBytes: hintedSize ?? parsedSize,
-            seeders: StreamTraitParser.seeders(in: text),
+            seeders: stream.behaviorHints?.seeders ?? StreamTraitParser.seeders(in: text),
             languages: StreamTraitParser.languages(in: text)
         )
     }

@@ -1,5 +1,6 @@
 // Package TorrentEngine streams a single file from a BitTorrent swarm over a loopback HTTP
-// server, keeping all piece data in RAM. Only StartStream and Stop are exported (gomobile).
+// server, keeping all piece data in RAM. Only StartStream, Stop and ScrapePeers are exported
+// (gomobile).
 package TorrentEngine
 
 import (
