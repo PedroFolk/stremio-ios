@@ -1,4 +1,5 @@
 import Foundation
+@testable import StremioIOS
 
 final class StubURLProtocol: URLProtocol {
     struct Stub {
