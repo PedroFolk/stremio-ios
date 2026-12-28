@@ -9,8 +9,6 @@ import TorrentEngine
 enum TorrentStreamError: Error, Equatable {
     /// The stream has no infoHash, so it cannot be streamed by the torrent engine.
     case missingInfoHash
-    /// The SOCKS5 proxy is enabled but its host or port is invalid. Never falls back to direct.
-    case invalidProxy
     /// This build does not include the TorrentEngine framework.
     case engineUnavailable
     /// The engine reported an error. The message is already sanitized.
@@ -26,8 +24,6 @@ extension TorrentStreamError: LocalizedError {
         switch self {
         case .missingInfoHash:
             return "This source has no torrent info hash, so it can't be streamed."
-        case .invalidProxy:
-            return "The SOCKS5 proxy is turned on but its host or port is invalid. Fix it in Rules or turn the proxy off. Torrents will not connect without it."
         case .engineUnavailable:
             return "Torrent streaming isn't available in this build of the app."
         case .engineFailed(let message):
@@ -57,9 +53,10 @@ extension TorrentStreamRequest {
     /// Builds an engine request from a stream and the current privacy settings.
     /// - Throws `PrivacyError.p2pNotAllowed` if `privacy.blockP2P`.
     /// - Throws `TorrentStreamError.missingInfoHash` if the stream has no infoHash.
-    /// - Throws `TorrentStreamError.invalidProxy` if the proxy is enabled but its host/port is invalid
-    ///   (fail closed, never direct).
-    /// Credentials are only used when the proxy is enabled.
+    /// The SOCKS5 proxy is optional: it is used only when `privacy.proxyEnabled` is true and the
+    /// host/port are valid (`privacy.hasValidProxy`). Otherwise the request is built in direct mode
+    /// (`proxyHost == ""`, `proxyPort == 0`, empty credentials).
+    /// Credentials are only used when the proxy is used.
     static func make(stream: StreamSource, privacy: PrivacySettings, credentials: ProxyCredentials?) throws -> TorrentStreamRequest {
         if privacy.blockP2P {
             throw PrivacyError.p2pNotAllowed
@@ -78,10 +75,7 @@ extension TorrentStreamRequest {
         var proxyPort = 0
         var proxyUser = ""
         var proxyPass = ""
-        if privacy.proxyEnabled {
-            guard privacy.hasValidProxy, let port = privacy.proxyPort else {
-                throw TorrentStreamError.invalidProxy
-            }
+        if privacy.proxyEnabled, privacy.hasValidProxy, let port = privacy.proxyPort {
             proxyHost = privacy.trimmedProxyHost
             proxyPort = port
             if let credentials, !credentials.isEmpty {

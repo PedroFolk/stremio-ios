@@ -244,19 +244,37 @@ final class TorrentBridgeTests: XCTestCase {
         XCTAssertEqual(anonymous.proxyPass, "")
     }
 
-    func testMakeRequestProxyFailsClosed() {
-        let invalid = [
+    func testMakeRequestFallsBackToDirectWhenProxyOffOrInvalid() throws {
+        let direct = [
+            PrivacySettings(blockP2P: false, proxyEnabled: false),
+            PrivacySettings(blockP2P: false, proxyEnabled: false, proxyHost: "100.64.0.1", proxyPort: 1080),
             PrivacySettings(blockP2P: false, proxyEnabled: true, proxyHost: "", proxyPort: 1080),
+            PrivacySettings(blockP2P: false, proxyEnabled: true, proxyHost: "", proxyPort: nil),
             PrivacySettings(blockP2P: false, proxyEnabled: true, proxyHost: "   ", proxyPort: 1080),
             PrivacySettings(blockP2P: false, proxyEnabled: true, proxyHost: "100.64.0.1", proxyPort: nil),
             PrivacySettings(blockP2P: false, proxyEnabled: true, proxyHost: "100.64.0.1", proxyPort: 0),
             PrivacySettings(blockP2P: false, proxyEnabled: true, proxyHost: "100.64.0.1", proxyPort: 70000)
         ]
-        for privacy in invalid {
-            XCTAssertThrowsError(try TorrentStreamRequest.make(stream: StreamSource(infoHash: hash), privacy: privacy, credentials: nil)) { error in
-                XCTAssertEqual(error as? TorrentStreamError, .invalidProxy)
-            }
+        for privacy in direct {
+            let request = try TorrentStreamRequest.make(
+                stream: StreamSource(infoHash: hash),
+                privacy: privacy,
+                credentials: ProxyCredentials(username: "alice", password: "pw")
+            )
+            XCTAssertEqual(request.infoHash, hash)
+            XCTAssertEqual(request.proxyHost, "")
+            XCTAssertEqual(request.proxyPort, 0)
+            XCTAssertEqual(request.proxyUser, "")
+            XCTAssertEqual(request.proxyPass, "")
         }
+    }
+
+    func testSmartPlayAllowsInfoHashWithProxyOff() {
+        let torrent = StreamSource(infoHash: hash, name: "Torrentio\n1080p")
+        let privacy = PrivacySettings(blockP2P: false, proxyEnabled: false)
+        XCTAssertFalse(privacy.isProxyActive)
+        XCTAssertTrue(SmartPlayEngine.isAllowed(torrent, privacy: privacy))
+        XCTAssertNoThrow(try TorrentStreamRequest.make(stream: torrent, privacy: privacy, credentials: nil))
     }
 
     func testMakeRequestRejectsWhenZeroP2POrMissingHash() {
@@ -288,7 +306,7 @@ final class TorrentBridgeTests: XCTestCase {
         XCTAssertFalse(sanitized.contains("pass-9d2e"))
         XCTAssertTrue(sanitized.contains("100.64.0.1"))
 
-        let errors: [TorrentStreamError] = [.missingInfoHash, .invalidProxy, .engineUnavailable, .engineFailed(sanitized), .invalidStreamURL, .cancelled]
+        let errors: [TorrentStreamError] = [.missingInfoHash, .engineUnavailable, .engineFailed(sanitized), .invalidStreamURL, .cancelled]
         for error in errors {
             let message = error.localizedDescription
             XCTAssertFalse(message.isEmpty)
