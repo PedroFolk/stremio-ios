@@ -7,9 +7,23 @@ struct PlayerScreen: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.scenePhase) var scenePhase
 
-    init(request: PlayerRequest, store: ContinueWatchingStore, rules: SmartPlayRules, privacy: PrivacySettings) {
+    init(
+        request: PlayerRequest,
+        store: ContinueWatchingStore,
+        rules: SmartPlayRules,
+        privacy: PrivacySettings,
+        credentials: ProxyCredentials? = nil,
+        torrentService: TorrentStreamServicing = TorrentStreamService.shared
+    ) {
         _controller = StateObject(
-            wrappedValue: PlaybackController(request: request, store: store, rules: rules, privacy: privacy)
+            wrappedValue: PlaybackController(
+                request: request,
+                store: store,
+                rules: rules,
+                privacy: privacy,
+                credentials: credentials,
+                torrentService: torrentService
+            )
         )
     }
 
@@ -28,23 +42,46 @@ struct PlayerScreen: View {
                 PlayerErrorView(request: controller.request, message: message, externalURL: externalURL) {
                     dismiss()
                 }
-            case .idle, .loading, .playing:
-                PlayerView(player: controller.player) {
-                    dismiss()
-                } onPresentationFailed: {
-                    showsFallbackClose = true
-                }
-                .ignoresSafeArea()
-                if controller.state != .playing {
-                    ProgressView()
-                        .tint(.white)
-                        .controlSize(.large)
-                        .accessibilityIdentifier("player.loading")
+            case .idle, .connecting, .loading, .playing:
+                switch controller.engine {
+                case .avPlayer?:
+                    PlayerView(player: controller.player) {
+                        dismiss()
+                    } onPresentationFailed: {
+                        showsFallbackClose = true
+                    }
+                    .ignoresSafeArea()
+                    if controller.state != .playing {
+                        ProgressView()
+                            .tint(.white)
+                            .controlSize(.large)
+                            .accessibilityIdentifier("player.loading")
+                    }
+                case .vlc?:
+                    if let session = controller.vlcSession {
+                        VLCPlayerView(
+                            session: session,
+                            title: controller.request.name,
+                            isLoading: controller.state != .playing
+                        ) {
+                            dismiss()
+                        }
+                    } else {
+                        PlayerConnectingView(message: nil) {
+                            dismiss()
+                        }
+                    }
+                case nil:
+                    PlayerConnectingView(
+                        message: controller.state == .connecting ? PlaybackController.connectingMessage : nil
+                    ) {
+                        dismiss()
+                    }
                 }
             }
         }
         .overlay(alignment: .topTrailing) {
-            if showsFallbackClose, isShowingPlayback {
+            if showsFallbackClose, isShowingPlayback, controller.engine == .avPlayer {
                 Button {
                     dismiss()
                 } label: {
@@ -72,6 +109,38 @@ struct PlayerScreen: View {
             if phase != .active {
                 controller.saveProgress()
             }
+        }
+    }
+}
+
+/// Shown while the torrent engine connects (and briefly before the VLC session exists).
+/// Always offers a close button so the user can cancel.
+struct PlayerConnectingView: View {
+    let message: String?
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            ProgressView()
+                .tint(.white)
+                .controlSize(.large)
+                .accessibilityIdentifier("player.loading")
+            if let message {
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+                    .accessibilityIdentifier("player.connecting")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topLeading) {
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.glassCircle)
+            .accessibilityLabel("Close player")
+            .accessibilityIdentifier("player.close")
+            .padding(16)
         }
     }
 }

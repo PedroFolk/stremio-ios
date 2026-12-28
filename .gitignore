@@ -17,3 +17,7 @@ Payload/
 
 # run-tickets workspace state
 .scratch/
+
+# Prebuilt binary frameworks (TorrentEngine via TorrentEngine/build-xcframework.sh,
+# MobileVLCKit via scripts/fetch-mobilevlckit.sh)
+Frameworks/
