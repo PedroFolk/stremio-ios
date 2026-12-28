@@ -3,6 +3,8 @@ import SwiftUI
 struct RulesSettingsView: View {
     @ObservedObject var settings: SettingsStore
 
+    @EnvironmentObject var model: AppModel
+
     @State var languagesText = ""
 
     var body: some View {
@@ -39,6 +41,9 @@ struct RulesSettingsView: View {
             .listRowBackground(Theme.surface)
 
             NetworkPrivacySection(privacy: $settings.privacySettings)
+                .listRowBackground(Theme.surface)
+
+            StremioAccountSection(account: model.account)
                 .listRowBackground(Theme.surface)
 
             AddonManagerSection(settings: settings)
