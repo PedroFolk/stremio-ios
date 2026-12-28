@@ -15,7 +15,10 @@ struct PlayerHost: View {
                 rules: model.settings.smartPlayRules,
                 privacy: model.settings.privacySettings,
                 credentials: model.settings.proxyCredentials,
-                subtitles: model.settings.defaultSubtitles
+                subtitles: model.settings.defaultSubtitles,
+                onProgressSaved: { [model = self.model] progress, force in
+                    model.progressSaved(progress, forcePush: force)
+                }
             )
         }
     }

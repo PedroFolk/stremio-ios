@@ -14,7 +14,8 @@ struct PlayerScreen: View {
         privacy: PrivacySettings,
         credentials: ProxyCredentials? = nil,
         torrentService: TorrentStreamServicing = TorrentStreamService.shared,
-        subtitles: SubtitlePreference? = nil
+        subtitles: SubtitlePreference? = nil,
+        onProgressSaved: PlaybackController.ProgressSaveHandler? = nil
     ) {
         _controller = StateObject(
             wrappedValue: PlaybackController(
@@ -24,7 +25,8 @@ struct PlayerScreen: View {
                 privacy: privacy,
                 credentials: credentials,
                 torrentService: torrentService,
-                subtitles: subtitles
+                subtitles: subtitles,
+                onProgressSaved: onProgressSaved
             )
         )
     }
@@ -109,7 +111,8 @@ struct PlayerScreen: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
-                controller.saveProgress()
+                // Going to the background may end the session, so push the latest position too.
+                controller.saveProgress(isFinal: phase == .background)
             }
         }
     }

@@ -106,3 +106,46 @@ extension KeyedDecodingContainer {
         return nil
     }
 }
+
+enum ISO8601Dates {
+    static func date(from text: String?) -> Date? {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return fractionalFormatter.date(from: text) ?? plainFormatter.date(from: text)
+    }
+
+    /// Always includes milliseconds, matching what Stremio writes (e.g. `2026-01-01T00:00:00.000Z`).
+    static func string(from date: Date) -> String {
+        fractionalFormatter.string(from: date)
+    }
+
+    private static let fractionalFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    private static let plainFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+}
+
+extension KeyedDecodingContainer {
+    /// ISO-8601 strings (with or without fractional seconds) or epoch numbers
+    /// (milliseconds when large enough, otherwise seconds).
+    func lossyDate(forKey key: Key) -> Date? {
+        if let text = try? decodeIfPresent(String.self, forKey: key) {
+            if let date = ISO8601Dates.date(from: text) {
+                return date
+            }
+            return Double(text.trimmingCharacters(in: .whitespaces)).flatMap(Self.epochDate)
+        }
+        return lossyDouble(forKey: key).flatMap(Self.epochDate)
+    }
+
+    private static func epochDate(_ value: Double) -> Date? {
+        guard value.isFinite, value > 0 else { return nil }
+        return Date(timeIntervalSince1970: value > 100_000_000_000 ? value / 1000 : value)
+    }
+}

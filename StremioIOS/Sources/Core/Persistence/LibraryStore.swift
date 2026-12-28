@@ -35,6 +35,14 @@ final class LibraryStore {
         persist()
     }
 
+    func replaceAll(with newItems: [CatalogItem]) {
+        lock.lock()
+        defer { lock.unlock() }
+        var seen = Set<String>()
+        items = newItems.filter { seen.insert($0.id).inserted }
+        persist()
+    }
+
     func contains(id: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }

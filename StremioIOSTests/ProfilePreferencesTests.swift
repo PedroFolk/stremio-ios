@@ -110,7 +110,7 @@ final class ProfilePreferencesTests: XCTestCase {
 
         let signedIn = ProfileIdentity.make(email: "jane.doe@example.com", isSignedIn: true)
         XCTAssertEqual(signedIn.name, "jane.doe@example.com")
-        XCTAssertEqual(signedIn.subtitle, "Stremio Account · Add-ons synced")
+        XCTAssertEqual(signedIn.subtitle, "Stremio Account · Add-ons & Library synced")
         XCTAssertEqual(signedIn.initials, "JD")
 
         XCTAssertEqual(ProfileIdentity.initials(from: "viewer"), "VI")

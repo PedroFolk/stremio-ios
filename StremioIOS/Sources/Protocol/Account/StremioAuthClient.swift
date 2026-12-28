@@ -55,6 +55,21 @@ struct StremioAuthClient {
         return try await post("addonCollectionGet", body: body, as: StremioAddonCollectionResult.self).addons
     }
 
+    /// Every `libraryItem` in the account datastore. Malformed entries are skipped.
+    func libraryItems(authKey: String) async throws -> [StremioLibraryItem] {
+        guard !authKey.isEmpty else { throw StremioAuthError.notSignedIn }
+        let body = StremioDatastoreGetRequest(authKey: authKey)
+        return try await post("datastoreGet", body: body, as: LossyArray<StremioLibraryItem>.self).elements
+    }
+
+    /// Writes changed `libraryItem`s. Any successful `result` shape is accepted.
+    func putLibraryItems(_ items: [StremioLibraryItem], authKey: String) async throws {
+        guard !authKey.isEmpty else { throw StremioAuthError.notSignedIn }
+        guard !items.isEmpty else { return }
+        let body = StremioDatastorePutRequest(authKey: authKey, changes: items)
+        _ = try await send("datastorePut", body: body, as: StremioIgnoredResult.self)
+    }
+
     func endpoint(_ method: String) throws -> URL {
         guard let url = URL(string: "\(baseURL)/\(method)"), url.scheme?.lowercased() == "https" else {
             throw StremioAuthError.invalidURL
@@ -64,6 +79,14 @@ struct StremioAuthClient {
     }
 
     private func post<Body: Encodable, Value: Decodable>(_ method: String, body: Body, as type: Value.Type) async throws -> Value {
+        guard let result = try await send(method, body: body, as: type).result else {
+            throw StremioAuthError.invalidResponse
+        }
+        return result
+    }
+
+    /// Performs the request and surfaces transport, status and envelope errors; `result` may be absent.
+    private func send<Body: Encodable, Value: Decodable>(_ method: String, body: Body, as type: Value.Type) async throws -> StremioAPIEnvelope<Value> {
         let url = try endpoint(method)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -89,10 +112,7 @@ struct StremioAuthClient {
         if let error = envelope.error {
             throw StremioAuthError.api(Self.message(for: error))
         }
-        guard let result = envelope.result else {
-            throw StremioAuthError.invalidResponse
-        }
-        return result
+        return envelope
     }
 
     private static func apiErrorMessage(in data: Data) -> String? {

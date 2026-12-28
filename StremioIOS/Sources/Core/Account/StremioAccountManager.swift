@@ -8,7 +8,17 @@ final class StremioAccountManager: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var statusMessage: String?
 
-    private var authKey: String?
+    /// Changes whenever the signed-in session changes (sign-in or sign-out), so work queued
+    /// for one account can detect it is stale before touching another.
+    private(set) var sessionGeneration = 0
+
+    private var authKey: String? {
+        didSet {
+            if authKey != oldValue {
+                sessionGeneration += 1
+            }
+        }
+    }
     private let store: StremioAccountStore
     private let settings: SettingsStore
     private let makeClient: () -> StremioAuthClient
@@ -66,6 +76,18 @@ final class StremioAccountManager: ObservableObject {
         statusMessage = nil
         defer { isBusy = false }
         return await importAddons(client: makeClient(), authKey: authKey)
+    }
+
+    /// The account's cloud `libraryItem` collection. The auth key never leaves this type.
+    func fetchLibraryItems() async throws -> [StremioLibraryItem] {
+        guard let authKey else { throw StremioAuthError.notSignedIn }
+        return try await makeClient().libraryItems(authKey: authKey)
+    }
+
+    func pushLibraryItems(_ items: [StremioLibraryItem]) async throws {
+        guard !items.isEmpty else { return }
+        guard let authKey else { throw StremioAuthError.notSignedIn }
+        try await makeClient().putLibraryItems(items, authKey: authKey)
     }
 
     func signOut() {

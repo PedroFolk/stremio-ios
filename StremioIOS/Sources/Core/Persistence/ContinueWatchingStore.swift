@@ -45,6 +45,13 @@ final class ContinueWatchingStore {
         persist()
     }
 
+    func replaceAll(with progress: [WatchProgress]) {
+        lock.lock()
+        defer { lock.unlock() }
+        items = Dictionary(progress.map { ($0.id, $0) }, uniquingKeysWith: { $0.updatedAt >= $1.updatedAt ? $0 : $1 })
+        persist()
+    }
+
     func all() -> [WatchProgress] {
         lock.lock()
         defer { lock.unlock() }
@@ -52,7 +59,9 @@ final class ContinueWatchingStore {
     }
 
     func active() -> [WatchProgress] {
-        all().filter { !$0.isFinished }
+        // Unfinished entries with a saved position; synced titles at 0 s (e.g. rewound or
+        // dismissed in Stremio) stay in history but don't surface as Continue Watching.
+        all().filter { !$0.isFinished && $0.positionSeconds > 0 }
     }
 
     func hero() -> WatchProgress? {
