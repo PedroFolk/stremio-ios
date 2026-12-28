@@ -5,7 +5,7 @@ final class TorrentBridgeTests: XCTestCase {
     private var suiteName: String!
     private var defaults: UserDefaults!
 
-    private let hash = "0123456789abcdef0123456789abcdef01234567"
+    private let sampleHash = "0123456789abcdef0123456789abcdef01234567"
 
     override func setUpWithError() throws {
         suiteName = "torrent-bridge-tests-\(UUID().uuidString)"
@@ -86,7 +86,7 @@ final class TorrentBridgeTests: XCTestCase {
     // MARK: - SmartPlay
 
     func testSmartPlayAllowsInfoHashWhenP2PAllowed() {
-        let torrent = StreamSource(infoHash: hash, fileIdx: 1, name: "Torrentio\n1080p")
+        let torrent = StreamSource(infoHash: sampleHash, fileIdx: 1, name: "Torrentio\n1080p")
         for enforceHTTPS in [true, false] {
             let privacy = PrivacySettings(enforceHTTPS: enforceHTTPS, blockP2P: false)
             XCTAssertTrue(SmartPlayEngine.isAllowed(torrent, privacy: privacy))
@@ -95,8 +95,8 @@ final class TorrentBridgeTests: XCTestCase {
     }
 
     func testSmartPlayBlocksInfoHashWhenZeroP2P() {
-        let torrent = StreamSource(infoHash: hash, name: "Torrentio\n1080p")
-        let hybrid = StreamSource(url: "https://cdn.example/a.mkv", infoHash: hash, name: "1080p")
+        let torrent = StreamSource(infoHash: sampleHash, name: "Torrentio\n1080p")
+        let hybrid = StreamSource(url: "https://cdn.example/a.mkv", infoHash: sampleHash, name: "1080p")
         for enforceHTTPS in [true, false] {
             let privacy = PrivacySettings(enforceHTTPS: enforceHTTPS, blockP2P: true)
             XCTAssertFalse(SmartPlayEngine.isAllowed(torrent, privacy: privacy))
@@ -106,16 +106,16 @@ final class TorrentBridgeTests: XCTestCase {
     }
 
     func testBareMagnetWithoutInfoHashStaysRejected() {
-        let magnet = StreamSource(url: "magnet:?xt=urn:btih:\(hash)", name: "720p")
+        let magnet = StreamSource(url: "magnet:?xt=urn:btih:\(sampleHash)", name: "720p")
         XCTAssertFalse(magnet.needsTorrentEngine)
         XCTAssertFalse(SmartPlayEngine.isAllowed(magnet, privacy: PrivacySettings(enforceHTTPS: false, blockP2P: false)))
     }
 
     func testNeedsTorrentEngine() {
-        XCTAssertTrue(StreamSource(infoHash: hash).needsTorrentEngine)
+        XCTAssertTrue(StreamSource(infoHash: sampleHash).needsTorrentEngine)
         XCTAssertFalse(StreamSource(infoHash: "  ").needsTorrentEngine)
-        XCTAssertFalse(StreamSource(url: "https://cdn.example/a.mkv", infoHash: hash).needsTorrentEngine)
-        XCTAssertFalse(StreamSource(url: "http://cdn.example/a.mkv", infoHash: hash).needsTorrentEngine)
+        XCTAssertFalse(StreamSource(url: "https://cdn.example/a.mkv", infoHash: sampleHash).needsTorrentEngine)
+        XCTAssertFalse(StreamSource(url: "http://cdn.example/a.mkv", infoHash: sampleHash).needsTorrentEngine)
         XCTAssertFalse(StreamSource(url: "https://cdn.example/a.mkv").needsTorrentEngine)
     }
 
@@ -123,7 +123,7 @@ final class TorrentBridgeTests: XCTestCase {
 
     func testNoSourceReasons() {
         let strict = PrivacySettings(enforceHTTPS: true, blockP2P: true)
-        let torrent = StreamSource(infoHash: hash, name: "4k")
+        let torrent = StreamSource(infoHash: sampleHash, name: "4k")
         let http = StreamSource(url: "http://cdn.example/a.mkv", name: "1080p")
         let external = StreamSource(externalUrl: "https://example.com/watch", name: "Open in app")
         let youtube = StreamSource(ytId: "abc", name: "Trailer")
@@ -187,7 +187,7 @@ final class TorrentBridgeTests: XCTestCase {
 
     func testStreamValidationStillRejectsInfoHash() {
         let validator = PrivacyURLValidator(settings: PrivacySettings(enforceHTTPS: true, blockP2P: false))
-        XCTAssertThrowsError(try validator.validate(StreamSource(infoHash: hash))) { error in
+        XCTAssertThrowsError(try validator.validate(StreamSource(infoHash: sampleHash))) { error in
             XCTAssertEqual(error as? PrivacyError, .p2pNotAllowed)
         }
     }
@@ -196,9 +196,9 @@ final class TorrentBridgeTests: XCTestCase {
 
     func testMakeRequestDirect() throws {
         let stream = StreamSource(
-            infoHash: " \(hash) ",
+            infoHash: " \(sampleHash) ",
             fileIdx: 2,
-            sources: ["tracker:udp://tracker.example.org:80", " ", "dht:\(hash)", "tracker:udp://tracker.example.org:80"]
+            sources: ["tracker:udp://tracker.example.org:80", " ", "dht:\(sampleHash)", "tracker:udp://tracker.example.org:80"]
         )
         let request = try TorrentStreamRequest.make(
             stream: stream,
@@ -206,28 +206,28 @@ final class TorrentBridgeTests: XCTestCase {
             credentials: ProxyCredentials(username: "alice", password: "pw")
         )
         XCTAssertEqual(request, TorrentStreamRequest(
-            infoHash: hash,
+            infoHash: sampleHash,
             fileIdx: 2,
-            trackers: ["tracker:udp://tracker.example.org:80", "dht:\(hash)"],
+            trackers: ["tracker:udp://tracker.example.org:80", "dht:\(sampleHash)"],
             proxyHost: "",
             proxyPort: 0,
             proxyUser: "",
             proxyPass: ""
         ))
-        XCTAssertEqual(request.trackersCSV, "tracker:udp://tracker.example.org:80,dht:\(hash)")
+        XCTAssertEqual(request.trackersCSV, "tracker:udp://tracker.example.org:80,dht:\(sampleHash)")
     }
 
     func testMakeRequestUnknownFileIdx() throws {
         let privacy = PrivacySettings(blockP2P: false)
-        XCTAssertEqual(try TorrentStreamRequest.make(stream: StreamSource(infoHash: hash), privacy: privacy, credentials: nil).fileIdx, -1)
-        XCTAssertEqual(try TorrentStreamRequest.make(stream: StreamSource(infoHash: hash, fileIdx: -5), privacy: privacy, credentials: nil).fileIdx, -1)
-        XCTAssertEqual(try TorrentStreamRequest.make(stream: StreamSource(infoHash: hash), privacy: privacy, credentials: nil).trackers, [])
+        XCTAssertEqual(try TorrentStreamRequest.make(stream: StreamSource(infoHash: sampleHash), privacy: privacy, credentials: nil).fileIdx, -1)
+        XCTAssertEqual(try TorrentStreamRequest.make(stream: StreamSource(infoHash: sampleHash, fileIdx: -5), privacy: privacy, credentials: nil).fileIdx, -1)
+        XCTAssertEqual(try TorrentStreamRequest.make(stream: StreamSource(infoHash: sampleHash), privacy: privacy, credentials: nil).trackers, [])
     }
 
     func testMakeRequestWithProxyAndCredentials() throws {
         let privacy = PrivacySettings(blockP2P: false, proxyEnabled: true, proxyHost: " 100.64.0.1 ", proxyPort: 1080)
         let request = try TorrentStreamRequest.make(
-            stream: StreamSource(infoHash: hash),
+            stream: StreamSource(infoHash: sampleHash),
             privacy: privacy,
             credentials: ProxyCredentials(username: "alice", password: "pw")
         )
@@ -238,7 +238,7 @@ final class TorrentBridgeTests: XCTestCase {
         XCTAssertFalse(request.description.contains("pw"))
         XCTAssertFalse(request.description.contains("alice"))
 
-        let anonymous = try TorrentStreamRequest.make(stream: StreamSource(infoHash: hash), privacy: privacy, credentials: nil)
+        let anonymous = try TorrentStreamRequest.make(stream: StreamSource(infoHash: sampleHash), privacy: privacy, credentials: nil)
         XCTAssertEqual(anonymous.proxyHost, "100.64.0.1")
         XCTAssertEqual(anonymous.proxyUser, "")
         XCTAssertEqual(anonymous.proxyPass, "")
@@ -257,11 +257,11 @@ final class TorrentBridgeTests: XCTestCase {
         ]
         for privacy in direct {
             let request = try TorrentStreamRequest.make(
-                stream: StreamSource(infoHash: hash),
+                stream: StreamSource(infoHash: sampleHash),
                 privacy: privacy,
                 credentials: ProxyCredentials(username: "alice", password: "pw")
             )
-            XCTAssertEqual(request.infoHash, hash)
+            XCTAssertEqual(request.infoHash, sampleHash)
             XCTAssertEqual(request.proxyHost, "")
             XCTAssertEqual(request.proxyPort, 0)
             XCTAssertEqual(request.proxyUser, "")
@@ -270,7 +270,7 @@ final class TorrentBridgeTests: XCTestCase {
     }
 
     func testSmartPlayAllowsInfoHashWithProxyOff() {
-        let torrent = StreamSource(infoHash: hash, name: "Torrentio\n1080p")
+        let torrent = StreamSource(infoHash: sampleHash, name: "Torrentio\n1080p")
         let privacy = PrivacySettings(blockP2P: false, proxyEnabled: false)
         XCTAssertFalse(privacy.isProxyActive)
         XCTAssertTrue(SmartPlayEngine.isAllowed(torrent, privacy: privacy))
@@ -278,7 +278,7 @@ final class TorrentBridgeTests: XCTestCase {
     }
 
     func testMakeRequestRejectsWhenZeroP2POrMissingHash() {
-        XCTAssertThrowsError(try TorrentStreamRequest.make(stream: StreamSource(infoHash: hash), privacy: PrivacySettings(blockP2P: true), credentials: nil)) { error in
+        XCTAssertThrowsError(try TorrentStreamRequest.make(stream: StreamSource(infoHash: sampleHash), privacy: PrivacySettings(blockP2P: true), credentials: nil)) { error in
             XCTAssertEqual(error as? PrivacyError, .p2pNotAllowed)
         }
         XCTAssertThrowsError(try TorrentStreamRequest.make(stream: StreamSource(url: "https://cdn.example/a.mkv"), privacy: PrivacySettings(blockP2P: false), credentials: nil)) { error in
@@ -293,7 +293,7 @@ final class TorrentBridgeTests: XCTestCase {
 
     func testErrorMessagesNeverContainCredentials() {
         let request = TorrentStreamRequest(
-            infoHash: hash,
+            infoHash: sampleHash,
             fileIdx: -1,
             trackers: [],
             proxyHost: "100.64.0.1",
@@ -319,7 +319,7 @@ final class TorrentBridgeTests: XCTestCase {
         guard !TorrentStreamService.isEngineAvailable else { return }
         let service = TorrentStreamService()
         do {
-            _ = try await service.start(TorrentStreamRequest(infoHash: hash, fileIdx: -1, trackers: [], proxyHost: "", proxyPort: 0, proxyUser: "", proxyPass: ""))
+            _ = try await service.start(TorrentStreamRequest(infoHash: sampleHash, fileIdx: -1, trackers: [], proxyHost: "", proxyPort: 0, proxyUser: "", proxyPass: ""))
             XCTFail("Expected engineUnavailable")
         } catch {
             XCTAssertEqual(error as? TorrentStreamError, .engineUnavailable)
@@ -334,7 +334,7 @@ final class TorrentBridgeTests: XCTestCase {
         let mock = RecordingTorrentStreamService()
         let servicing: TorrentStreamServicing = mock
         let request = try TorrentStreamRequest.make(
-            stream: StreamSource(infoHash: hash, fileIdx: 0, sources: ["tracker:udp://t.example:80"]),
+            stream: StreamSource(infoHash: sampleHash, fileIdx: 0, sources: ["tracker:udp://t.example:80"]),
             privacy: PrivacySettings(blockP2P: false),
             credentials: nil
         )
