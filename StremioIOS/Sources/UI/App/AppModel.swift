@@ -17,6 +17,7 @@ final class AppModel: ObservableObject {
     let continueWatching: ContinueWatchingStore
     let library: LibraryStore
     let lock: AppLock
+    let account: StremioAccountManager
 
     @Published private(set) var trending: [CatalogItem] = []
     @Published private(set) var activeProgress: [WatchProgress] = []
@@ -41,6 +42,12 @@ final class AppModel: ObservableObject {
         library = LibraryStore(directory: environment.storageDirectory)
         let faceIDLock = settings.privacySettings.faceIDLock && !environment.isUITesting
         lock = AppLock(locked: faceIDLock)
+        let accountSettings = settings
+        account = StremioAccountManager(
+            store: StremioAccountStore(secureStore: environment.secureStore),
+            settings: accountSettings,
+            makeClient: { StremioAuthClient(privacy: accountSettings.privacySettings) }
+        )
 
         if environment.isUITesting {
             continueWatching.removeAll()
@@ -52,6 +59,10 @@ final class AppModel: ObservableObject {
         libraryItems = library.all()
 
         settings.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+
+        account.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
 
@@ -250,6 +261,27 @@ final class AppModel: ObservableObject {
             config = try await client.addon(from: rawURL)
         }
         try settings.addAddon(config)
+    }
+
+    @discardableResult
+    func signInToStremio(email: String, password: String) async -> Bool {
+        let before = settings.addons
+        let signedIn = await account.signIn(email: email, password: password)
+        if signedIn, settings.addons == before {
+            await reloadHome()
+        }
+        return signedIn
+    }
+
+    func syncStremioAddons() async {
+        let before = settings.addons
+        if await account.syncAddons(), settings.addons == before {
+            await reloadHome()
+        }
+    }
+
+    func signOutOfStremio() {
+        account.signOut()
     }
 
     private func scheduleSearch(_ query: String) {
